@@ -1,7 +1,8 @@
 import type { Exercise, LoggedSet } from "./types";
+import { ascendingWeight, backdownReps, backdownWeight, prescribedReps, prescribedWeight, type OneRms } from "./exerciseDefaults";
 
-// Volume per muscle group = working sets, where an exercise's primary
-// muscle gets 1 set per set done and a secondary muscle gets ½. The
+// Volume per muscle group = tonnage (kg × reps), where an exercise's
+// primary muscle gets all of it and a secondary muscle gets half. The
 // mapping is worked out from the exercise name (and its lift category for
 // the competition lifts and their variations), so new exercises in the
 // library pick up a sensible mapping without any setup.
@@ -55,15 +56,10 @@ export function emptyVolume(): MuscleVolume {
   return Object.fromEntries(MUSCLE_GROUPS.map((m) => [m, 0])) as MuscleVolume;
 }
 
-function addSets(volume: MuscleVolume, ex: Exercise, sets: number) {
-  if (sets <= 0) return;
+function addTonnage(volume: MuscleVolume, ex: Exercise, kg: number) {
+  if (!(kg > 0)) return;
   const weights = musclesFor(ex.exercise_inventory?.exercise_name, ex.exercise_inventory?.lift);
-  for (const [m, w] of Object.entries(weights) as [MuscleGroup, number][]) volume[m] += w * sets;
-}
-
-export function plannedSetCount(ex: Exercise): number {
-  const main = ex.ascending_sets && ex.ascending_sets.length > 0 ? ex.ascending_sets.length : ex.prescribed_sets ?? 1;
-  return main + (ex.backdown_sets ?? 0);
+  for (const [m, w] of Object.entries(weights) as [MuscleGroup, number][]) volume[m] += w * kg;
 }
 
 function isDone(s: LoggedSet): boolean {
@@ -71,18 +67,33 @@ function isDone(s: LoggedSet): boolean {
   return s.status === "completed" || s.rpe != null;
 }
 
-// Sets as programmed.
-export function plannedVolume(exercises: Exercise[]): MuscleVolume {
+// Tonnage as programmed (loads from % of the week's training max where
+// the coach used %). Sets without a load or rep number count as 0.
+export function plannedTonnage(ex: Exercise, oneRms: OneRms): number {
+  let kg = 0;
+  if (ex.ascending_sets && ex.ascending_sets.length > 0) {
+    for (const entry of ex.ascending_sets) kg += (ascendingWeight(ex, entry, oneRms) ?? 0) * (Number(entry.reps) || 0);
+  } else {
+    kg += (ex.prescribed_sets ?? 1) * (prescribedWeight(ex, oneRms) ?? 0) * (prescribedReps(ex) ?? 0);
+  }
+  if (ex.backdown_sets) kg += ex.backdown_sets * (backdownWeight(ex, oneRms) ?? 0) * (backdownReps(ex) ?? 0);
+  return kg;
+}
+
+export function plannedVolume(exercises: Exercise[], oneRms: OneRms): MuscleVolume {
   const v = emptyVolume();
-  for (const ex of exercises) addSets(v, ex, plannedSetCount(ex));
+  for (const ex of exercises) addTonnage(v, ex, plannedTonnage(ex, oneRms));
   return v;
 }
 
-// Sets the athlete actually logged as done.
+// Tonnage the athlete actually logged as done.
 export function loggedVolume(exercises: Exercise[], loggedSets: LoggedSet[]): MuscleVolume {
   const v = emptyVolume();
-  const doneByExercise = new Map<string, number>();
-  for (const s of loggedSets) if (isDone(s)) doneByExercise.set(s.exercise_id, (doneByExercise.get(s.exercise_id) ?? 0) + 1);
-  for (const ex of exercises) addSets(v, ex, doneByExercise.get(ex.id) ?? 0);
+  const kgByExercise = new Map<string, number>();
+  for (const s of loggedSets) {
+    if (!isDone(s)) continue;
+    kgByExercise.set(s.exercise_id, (kgByExercise.get(s.exercise_id) ?? 0) + (Number(s.weight) || 0) * (Number(s.reps) || 0));
+  }
+  for (const ex of exercises) addTonnage(v, ex, kgByExercise.get(ex.id) ?? 0);
   return v;
 }

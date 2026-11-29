@@ -465,22 +465,6 @@ export default function AthleteDetail() {
             ))}
           </div>
           <WeekSummaryTable metricsByLift={metricsByLift} activeLift={activeLift} onLiftChange={setActiveLift} />
-          {sessionExercises.length > 0 && (
-            <>
-              <h3 style={{ margin: "1.25rem 0 0.6rem", fontSize: "0.85rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
-                Sets per muscle group
-              </h3>
-              <div className="muscle-radar-panel">
-                <MuscleRadar
-                  height={320}
-                  series={[
-                    { label: "Planned", volume: plannedVolume(sessionExercises), color: "#f5c542" },
-                    { label: "Completed", volume: loggedVolume(sessionExercises, sessionLoggedSets), color: "var(--accent)" },
-                  ]}
-                />
-              </div>
-            </>
-          )}
         </div>
       )}
 
@@ -495,6 +479,28 @@ export default function AthleteDetail() {
             ))}
           </div>
           {weeks.length > 0 ? <TrendChart weeks={weeks} metrics={weeklyMetrics} lift={activeLift} /> : <p className="muted">No blocks yet.</p>}
+        </div>
+      )}
+
+      {view === "graphs" && weeksInActiveBlock.length > 0 && (
+        <div className="section">
+          <h2>Tonnage per muscle group</h2>
+          <div className="week-tabs">
+            {weeksInActiveBlock.map((w) => (
+              <button key={w.id} className={activeWeekId === w.id ? "active" : ""} onClick={() => setActiveWeekId(w.id)} type="button">
+                W{w.week_number}
+              </button>
+            ))}
+          </div>
+          <div className="muscle-radar-panel">
+            <MuscleRadar
+              height={340}
+              series={[
+                { label: "Planned", volume: plannedVolume(sessionExercises, activeWeekId ? (oneRmsByWeek[activeWeekId] ?? null) : null), color: "#f5c542" },
+                { label: "Completed", volume: loggedVolume(sessionExercises, sessionLoggedSets), color: "var(--accent)" },
+              ]}
+            />
+          </div>
         </div>
       )}
 

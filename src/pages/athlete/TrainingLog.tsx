@@ -513,7 +513,7 @@ export default function TrainingLog() {
         <h1>Your workload at a glance</h1>
         <p className="page-subtitle">
           {activeWeek ? `Week ${activeWeek.week_number} · ` : ""}
-          {finishedDay.day_label} · sets per muscle group
+          {finishedDay.day_label} · tonnage per muscle group
         </p>
         <div className="workload-card">
           <MuscleRadar
