@@ -14,6 +14,8 @@ import MacroReview from "../../components/MacroReview";
 import CompetitionPanel from "../../components/CompetitionPanel";
 import { blockStartMonday, calendarPosition, todayWeekday, type CalendarPosition } from "../../lib/blockCalendar";
 import TrendChart from "../../components/TrendChart";
+import MuscleRadar from "../../components/MuscleRadar";
+import { loggedVolume, plannedVolume } from "../../lib/muscleGroups";
 import { plannedSetSummary, loggedSetsForExercise } from "../../lib/sessionPlayerHelpers";
 import type { Block, Week, TrainingDay, Exercise, LoggedSet, Profile, WeeklyMetrics, WeekEffective1Rm } from "../../lib/types";
 
@@ -463,6 +465,22 @@ export default function AthleteDetail() {
             ))}
           </div>
           <WeekSummaryTable metricsByLift={metricsByLift} activeLift={activeLift} onLiftChange={setActiveLift} />
+          {sessionExercises.length > 0 && (
+            <>
+              <h3 style={{ margin: "1.25rem 0 0.6rem", fontSize: "0.85rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
+                Sets per muscle group
+              </h3>
+              <div className="muscle-radar-panel">
+                <MuscleRadar
+                  height={320}
+                  series={[
+                    { label: "Planned", volume: plannedVolume(sessionExercises), color: "#f5c542" },
+                    { label: "Completed", volume: loggedVolume(sessionExercises, sessionLoggedSets), color: "var(--accent)" },
+                  ]}
+                />
+              </div>
+            </>
+          )}
         </div>
       )}
 

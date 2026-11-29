@@ -6,6 +6,8 @@ import { fetchRpeChartLogs, loadOneRmsForWeeks } from "../../lib/queries";
 import BlockSwitcher from "../../components/BlockSwitcher";
 import CalendarStrip, { type CalendarSlot } from "../../components/CalendarStrip";
 import SessionPlayer, { type SessionPlayerHandle } from "../../components/SessionPlayer";
+import MuscleRadar from "../../components/MuscleRadar";
+import { loggedVolume } from "../../lib/muscleGroups";
 import RestTimer, { type RestTimerHandle } from "../../components/RestTimer";
 import { blockStartMonday, calendarPosition } from "../../lib/blockCalendar";
 import type { RpeChartLog } from "../../lib/rpeChart";
@@ -351,6 +353,9 @@ export default function TrainingLog() {
   // True while a single exercise is open (not the session preview) — the
   // calendar strip is hidden then and a "‹ Calendar" button takes its place.
   const [exerciseOpen, setExerciseOpen] = useState(false);
+  // Set when the athlete ends a session: shows "Your workload at a glance"
+  // before moving on to History.
+  const [finishedDay, setFinishedDay] = useState<TrainingDay | null>(null);
   // Athlete's RPE chart (suggested weights for reps @ RPE sets with no load).
   const [rpeChartLogs, setRpeChartLogs] = useState<RpeChartLog[] | null>(null);
   useEffect(() => {
@@ -463,7 +468,8 @@ export default function TrainingLog() {
       window.alert(`Couldn't mark this session finished: ${error.message}`);
       return;
     }
-    navigate("/history");
+    setFinishedDay(day);
+    window.scrollTo(0, 0);
   };
 
   const calendarEl =
@@ -496,6 +502,33 @@ export default function TrainingLog() {
   }
   if (!activeBlock) {
     return <p className="muted">No training block has been deployed to you yet — check with your coach.</p>;
+  }
+
+  if (finishedDay) {
+    const dayIds = new Set(sortedWeekDays.map((d) => d.id));
+    const weekExercises = exercises.filter((e) => dayIds.has(e.training_day_id));
+    const sessionExercises = exercises.filter((e) => e.training_day_id === finishedDay.id);
+    return (
+      <div className="narrow-page workload-summary">
+        <h1>Your workload at a glance</h1>
+        <p className="page-subtitle">
+          {activeWeek ? `Week ${activeWeek.week_number} · ` : ""}
+          {finishedDay.day_label} · sets per muscle group
+        </p>
+        <div className="workload-card">
+          <MuscleRadar
+            height={340}
+            series={[
+              { label: "This week so far", volume: loggedVolume(weekExercises, loggedSets), color: "#f5c542" },
+              { label: "This session", volume: loggedVolume(sessionExercises, loggedSets), color: "var(--accent)" },
+            ]}
+          />
+        </div>
+        <button type="button" className="log-end-btn" onClick={() => navigate("/history")}>
+          Done
+        </button>
+      </div>
+    );
   }
 
   return (

@@ -76,6 +76,8 @@ import type {
 } from "../../lib/types";
 import ExerciseInventoryPicker from "../../components/ExerciseInventoryPicker";
 import PlannedMetricsTable from "../../components/PlannedMetricsTable";
+import MuscleRadar from "../../components/MuscleRadar";
+import { plannedVolume } from "../../lib/muscleGroups";
 import { blockStartMonday } from "../../lib/blockCalendar";
 
 // The three lifts that carry a per-week training max (override on
@@ -913,6 +915,29 @@ export default function BlockBuilder() {
             <div style={{ marginBottom: "1.25rem" }}>
               <PlannedMetricsTable metricsByLift={metricsByLift} />
             </div>
+
+            {(() => {
+              const weekIdx = weeks.findIndex((w) => w.id === activeWeekId);
+              const prevWeek = weekIdx > 0 ? weeks[weekIdx - 1] : null;
+              const exercisesInWeek = (weekId: string) => {
+                const dayIds = new Set(trainingDays.filter((d) => d.week_id === weekId).map((d) => d.id));
+                return exercises.filter((e) => dayIds.has(e.training_day_id));
+              };
+              const series = [
+                ...(prevWeek ? [{ label: `Week ${prevWeek.week_number}`, volume: plannedVolume(exercisesInWeek(prevWeek.id)), color: "#9a9a9e" }] : []),
+                { label: `Week ${activeWeek?.week_number ?? ""}`, volume: plannedVolume(exercisesInWeek(activeWeekId)), color: "var(--accent)" },
+              ];
+              return (
+                <>
+                  <h3 style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
+                    Sets per muscle group
+                  </h3>
+                  <div className="muscle-radar-panel">
+                    <MuscleRadar series={series} height={320} />
+                  </div>
+                </>
+              );
+            })()}
 
             <div className="toolbar" style={{ marginBottom: "1rem" }}>
               <button className="secondary-button" onClick={() => addDay(activeWeekId)}>
