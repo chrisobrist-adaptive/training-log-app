@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useImperativeHandle, useState, type Ref } from "react";
 import type { Week, TrainingDay, Exercise, LoggedSet } from "../lib/types";
 import ExerciseHistoryModal from "./ExerciseHistoryModal";
 import { clearRestTimerStorage } from "./RestTimer";
@@ -62,6 +62,15 @@ interface SessionPlayerProps {
   onSetCompleted?: () => void;
   // Athlete's RPE chart — suggests weights for reps @ RPE sets with no load.
   rpeChartLogs?: RpeChartLog[] | null;
+  // Fires whenever the player switches between the session preview (true)
+  // and a single exercise (false) — the Training page hides its calendar
+  // while an exercise is open.
+  onViewChange?: (preview: boolean) => void;
+  ref?: Ref<SessionPlayerHandle>;
+}
+
+export interface SessionPlayerHandle {
+  showPreview: () => void;
 }
 
 export default function SessionPlayer({
@@ -77,6 +86,8 @@ export default function SessionPlayer({
   weekdayStrip,
   onSetCompleted,
   rpeChartLogs,
+  onViewChange,
+  ref,
 }: SessionPlayerProps) {
   const [stationIndex, setStationIndex] = useState(() => {
     try {
@@ -103,6 +114,11 @@ export default function SessionPlayer({
       (s) => idsInDay.has(s.exercise_id) && (s.weight != null || s.reps != null || s.rpe != null),
     );
   });
+
+  useImperativeHandle(ref, () => ({ showPreview: () => setShowPreview(true) }), []);
+  useEffect(() => {
+    onViewChange?.(showPreview);
+  }, [showPreview]);
 
   // Which exercise's history modal is currently open, if any.
   const [historyFor, setHistoryFor] = useState<{ id: string; name?: string } | null>(null);
@@ -388,17 +404,7 @@ export default function SessionPlayer({
           onBlur={(e) => onSaveNotes(exercise.id, { notes: e.target.value || null })}
         />
       </div>
-      {/* Session preview (list icon) sits with Previous / Next so all the
-          exercise navigation is in one place. */}
       <div className="toolbar" style={{ marginTop: "1rem", flexWrap: "nowrap" }}>
-        <button type="button" className="log-nav-icon-btn" onClick={() => setShowPreview(true)} title="Session preview" aria-label="Session preview">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 6h11M9 12h11M9 18h11" />
-            <circle cx="4.5" cy="6" r="1" fill="currentColor" />
-            <circle cx="4.5" cy="12" r="1" fill="currentColor" />
-            <circle cx="4.5" cy="18" r="1" fill="currentColor" />
-          </svg>
-        </button>
         {clampedIndex > 0 && (
           <button type="button" className="log-nav-btn" onClick={() => setStationIndex(clampedIndex - 1)}>
             ← Previous

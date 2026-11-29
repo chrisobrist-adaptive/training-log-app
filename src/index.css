@@ -6,3 +6,4 @@
 .set-type-menu-list{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:flex;flex-direction:column;min-width:170px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:4px;box-shadow:0 8px 24px #0006}
 .set-type-menu-list button{background:none;border:0;color:var(--text);text-align:left;padding:.5rem .65rem;border-radius:6px;font:inherit;font-size:.85rem;cursor:pointer}
 .set-type-menu-list button:hover{background:var(--surface)}
+.log-calendar-back{background:none;border:0;padding:0;margin:0 0 .15rem;color:var(--accent);font:inherit;font-size:1.35rem;font-weight:600;display:flex;align-items:center;gap:.3rem;cursor:pointer}.log-calendar-back span{font-size:1.9rem;line-height:1;margin-top:-.15rem}

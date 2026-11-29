@@ -5,7 +5,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { fetchRpeChartLogs, loadOneRmsForWeeks } from "../../lib/queries";
 import BlockSwitcher from "../../components/BlockSwitcher";
 import CalendarStrip, { type CalendarSlot } from "../../components/CalendarStrip";
-import SessionPlayer from "../../components/SessionPlayer";
+import SessionPlayer, { type SessionPlayerHandle } from "../../components/SessionPlayer";
 import RestTimer, { type RestTimerHandle } from "../../components/RestTimer";
 import { blockStartMonday, calendarPosition } from "../../lib/blockCalendar";
 import type { RpeChartLog } from "../../lib/rpeChart";
@@ -347,6 +347,10 @@ export default function TrainingLog() {
   const [loggedSets, setLoggedSets] = useState<LoggedSet[]>([]);
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   const restTimerRef = useRef<RestTimerHandle>(null);
+  const sessionPlayerRef = useRef<SessionPlayerHandle>(null);
+  // True while a single exercise is open (not the session preview) — the
+  // calendar strip is hidden then and a "‹ Calendar" button takes its place.
+  const [exerciseOpen, setExerciseOpen] = useState(false);
   // Athlete's RPE chart (suggested weights for reps @ RPE sets with no load).
   const [rpeChartLogs, setRpeChartLogs] = useState<RpeChartLog[] | null>(null);
   useEffect(() => {
@@ -506,7 +510,16 @@ export default function TrainingLog() {
       <div className="training-top-panel">
         <div className="page-header" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
           <div style={{ minWidth: 0 }}>
-            <h1>Training</h1>
+            {exerciseOpen && selectedDay ? (
+              <button type="button" className="log-calendar-back" onClick={() => {
+                sessionPlayerRef.current?.showPreview();
+                window.scrollTo(0, 0);
+              }}>
+                <span aria-hidden="true">‹</span> Calendar
+              </button>
+            ) : (
+              <h1>Training</h1>
+            )}
             <p className="page-subtitle">
               {activeBlock.name}
               {selectedDay && activeWeek ? ` · Week ${activeWeek.week_number} · ${selectedDay.day_label}` : ""}
@@ -523,7 +536,7 @@ export default function TrainingLog() {
             />
           </div>
         </div>
-        {activeWeek && calendarEl}
+        {activeWeek && !(exerciseOpen && selectedDay) && calendarEl}
       </div>
       {error && (
         <p className="muted" style={{ marginBottom: "0.75rem" }}>
@@ -582,6 +595,8 @@ export default function TrainingLog() {
       {selectedDay && activeWeek && (
         <div style={{ marginBottom: "1.25rem" }} key={selectedDay.id}>
           <SessionPlayer
+            ref={sessionPlayerRef}
+            onViewChange={(preview) => setExerciseOpen(!preview)}
             week={activeWeek}
             day={selectedDay}
             exercises={exercises.filter((e) => e.training_day_id === selectedDay.id).sort((a, b) => a.order_index - b.order_index)}
