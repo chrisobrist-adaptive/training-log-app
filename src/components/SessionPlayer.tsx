@@ -67,6 +67,9 @@ interface SessionPlayerProps {
   // and a single exercise (false) — the Training page hides its calendar
   // while an exercise is open.
   onViewChange?: (preview: boolean) => void;
+  // Open on the session preview even if sets are already logged (the
+  // athlete picked this day themselves, rather than reopening the app).
+  startOnPreview?: boolean;
   ref?: Ref<SessionPlayerHandle>;
 }
 
@@ -88,6 +91,7 @@ export default function SessionPlayer({
   onSetCompleted,
   rpeChartLogs,
   onViewChange,
+  startOnPreview = false,
   ref,
 }: SessionPlayerProps) {
   const [stationIndex, setStationIndex] = useState(() => {
@@ -107,9 +111,11 @@ export default function SessionPlayer({
     }
   });
   // true = showing the pre-session "session preview" list; false = the
-  // single-exercise "station view". Starts on the preview list only if
-  // nothing has been logged for this day yet.
+  // single-exercise "station view". Starts on the preview list if the day
+  // was picked by the athlete or nothing has been logged for it yet;
+  // otherwise (app reopened mid-session) resumes the exercise.
   const [showPreview, setShowPreview] = useState(() => {
+    if (startOnPreview) return true;
     const idsInDay = new Set(exercises.map((e) => e.id));
     return !loggedSets.some(
       (s) => idsInDay.has(s.exercise_id) && (s.weight != null || s.reps != null || s.rpe != null),

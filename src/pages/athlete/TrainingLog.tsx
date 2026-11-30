@@ -353,6 +353,9 @@ export default function TrainingLog() {
   // True while a single exercise is open (not the session preview) — the
   // calendar strip is hidden then and a "‹ Calendar" button takes its place.
   const [exerciseOpen, setExerciseOpen] = useState(false);
+  // True once the athlete has picked a day themselves: sessions then open on
+  // the preview instead of resuming an exercise.
+  const [dayPicked, setDayPicked] = useState(false);
   // Set when the athlete ends a session: shows "Your workload at a glance"
   // before moving on to History.
   const [finishedDay, setFinishedDay] = useState<TrainingDay | null>(null);
@@ -482,6 +485,7 @@ export default function TrainingLog() {
           // through here) - stop the visibilitychange effect above from
           // later snapping back to today and undoing this choice.
           followingToday.current = false;
+          setDayPicked(true);
           setActiveWeekId(slot.weekId);
           setSelectedDayId(slot.day ? slot.day.id : null);
           setSelectedDate(slot.date);
@@ -609,7 +613,10 @@ export default function TrainingLog() {
                   borderColor: isSelected ? "var(--accent)" : undefined,
                   color: isSelected ? "var(--accent)" : undefined,
                 }}
-                onClick={() => setSelectedDayId(day.id)}
+                onClick={() => {
+                  setDayPicked(true);
+                  setSelectedDayId(day.id);
+                }}
               >
                 <strong>{day.day_label}</strong>
                 {day.completed_at ? (
@@ -629,6 +636,7 @@ export default function TrainingLog() {
         <div style={{ marginBottom: "1.25rem" }} key={selectedDay.id}>
           <SessionPlayer
             ref={sessionPlayerRef}
+            startOnPreview={dayPicked}
             onViewChange={(preview) => setExerciseOpen(!preview)}
             week={activeWeek}
             day={selectedDay}
