@@ -154,14 +154,18 @@ const RestTimer = forwardRef<RestTimerHandle, { dayId: string }>(function RestTi
               <div className="rest-dial">
                 <svg viewBox="0 0 220 220" aria-hidden="true">
                   <circle className="rest-dial-track" cx="110" cy="110" r={DIAL_R} />
-                  <circle
-                    className="rest-dial-progress"
-                    cx="110"
-                    cy="110"
-                    r={DIAL_R}
-                    strokeDasharray={DIAL_C}
-                    strokeDashoffset={DIAL_C * (1 - dialFraction)}
-                  />
+                  {/* A narrower arc over a wider one gives an outlined, filled ring. */}
+                  {["rest-dial-progress", "rest-dial-progress rest-dial-fill"].map((cls) => (
+                    <circle
+                      key={cls}
+                      className={cls}
+                      cx="110"
+                      cy="110"
+                      r={DIAL_R}
+                      strokeDasharray={DIAL_C}
+                      strokeDashoffset={DIAL_C * (1 - dialFraction)}
+                    />
+                  ))}
                 </svg>
                 <span className="rest-time">{formatRestTime(isResting ? restSecondsLeft : restPreset)}</span>
               </div>

@@ -14,7 +14,6 @@
 .log-superset-group{display:flex;flex-direction:column;gap:.4rem;border:1px solid var(--accent-border);border-radius:18px;padding:.6rem}.log-superset-group .superset-label{padding-left:.3rem}
 .log-superset-station>.superset-label{margin-top:1rem}.log-superset-station>.superset-label+.log-exercise-card{margin-top:.5rem}
 .superset-item:not(.last):before{bottom:-.4rem}.set-type-menu-list button{white-space:nowrap}
-.rest-sheet{background:linear-gradient(var(--accent-fill),var(--accent-fill)),#1c1c1ebf;border:1px solid var(--accent-border);border-bottom:0;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
-.rest-sheet-handle{background:var(--accent-border)}.rest-sheet .rest-dial-track{stroke:var(--accent-fill)}.rest-sheet .rest-time{color:var(--accent)}
+.rest-sheet .rest-time{color:var(--accent)}.rest-sheet .rest-dial-track{stroke-width:14px}.rest-sheet .rest-dial-progress{stroke:#94541f;stroke-width:14px}.rest-sheet .rest-dial-fill{stroke:#3f2c1e;stroke-width:11px}
 .rest-sheet .rest-adjust,.rest-sheet .rest-sheet-close,.rest-sheet .rest-main-btn{border:1px solid var(--accent-border);background:var(--accent-fill);color:var(--accent)}.rest-sheet .rest-adjust{flex:0 1 4.2rem;border-radius:14px;font-size:.95rem;font-weight:700}
 .rest-sheet .rest-adjust:active,.rest-sheet .rest-sheet-close:active,.rest-sheet .rest-main-btn:active{background:var(--accent-fill-strong);color:var(--accent)}
