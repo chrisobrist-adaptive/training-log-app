@@ -353,7 +353,7 @@ export default function TrainingLog() {
   // True while a single exercise is open (not the session preview) — the
   // calendar strip is hidden then and a "‹ Calendar" button takes its place.
   const [exerciseOpen, setExerciseOpen] = useState(false);
-  // True once the athlete has picked a day themselves: sessions then open on
+  // True once the athlete has picked a day or block themselves: sessions then open on
   // the preview instead of resuming an exercise.
   const [dayPicked, setDayPicked] = useState(false);
   // Set when the athlete ends a session: shows "Your workload at a glance"
@@ -557,20 +557,28 @@ export default function TrainingLog() {
             ) : (
               <h1>Training</h1>
             )}
-            <p className="page-subtitle">
-              {activeBlock.name}
+            {/* The block name is the block switcher, except while an exercise
+                is open, so blocks can't be switched by accident mid-set. */}
+            <div className="page-subtitle">
+              {exerciseOpen && selectedDay ? (
+                activeBlock.name
+              ) : (
+                <BlockSwitcher
+                  variant="text"
+                  blocks={blocks}
+                  activeBlockId={activeBlockId}
+                  completedBlockIds={completedBlockIds}
+                  onSelect={(blockId) => {
+                    setDayPicked(true);
+                    setActiveBlockId(blockId);
+                  }}
+                />
+              )}
               {selectedDay && activeWeek ? ` · Week ${activeWeek.week_number} · ${selectedDay.day_label}` : ""}
-            </p>
+            </div>
           </div>
           <div className="header-actions">
             {selectedDay && <RestTimer key={selectedDay.id} ref={restTimerRef} dayId={selectedDay.id} />}
-            <BlockSwitcher
-              variant="icon"
-              blocks={blocks}
-              activeBlockId={activeBlockId}
-              completedBlockIds={completedBlockIds}
-              onSelect={setActiveBlockId}
-            />
           </div>
         </div>
         {activeWeek && !(exerciseOpen && selectedDay) && calendarEl}
