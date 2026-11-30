@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState, type Ref } from "react";
+import { Fragment, useEffect, useImperativeHandle, useState, type Ref } from "react";
 import type { Week, TrainingDay, Exercise, LoggedSet } from "../lib/types";
 import ExerciseHistoryModal from "./ExerciseHistoryModal";
 import { clearRestTimerStorage } from "./RestTimer";
@@ -24,6 +24,7 @@ import {
   setSummaryText,
   loggedRpeSummary,
 } from "../lib/sessionPlayerHelpers";
+import { supersetRuns } from "../lib/supersets";
 import SetRow from "./SetRow";
 import VelocitySection from "./VelocitySection";
 
@@ -146,6 +147,8 @@ export default function SessionPlayer({
 
   const clampedIndex = Math.min(stationIndex, Math.max(exercises.length - 1, 0));
   const exercise = exercises[clampedIndex];
+  // Each station is one exercise, or all the exercises of a superset.
+  const stations = supersetRuns(exercises);
 
   // Week/day and the rest timer live in the Training page header now; this
   // only keeps the optional back button.
@@ -179,7 +182,9 @@ export default function SessionPlayer({
         {header}
         {weekdayStrip}
         <div className="log-preview-list">
-          {exercises.map((e, idx) => {
+          {stations.map((station) => {
+            const rows = station.map((e) => {
+            const idx = exercises.indexOf(e);
             const color = e.exercise_inventory ? liftColors[e.exercise_inventory.lift] : "#9a9a9e";
             const loggedRpe = loggedRpeSummary(e, loggedSets);
             // Tapping anywhere on the row jumps straight to that exercise in
@@ -228,6 +233,14 @@ export default function SessionPlayer({
                 )}
               </div>
             );
+            });
+            if (station.length === 1) return rows[0];
+            return (
+              <div key={`superset-${station[0].id}`} className="log-superset-group">
+                <div className="superset-label">Superset</div>
+                {rows}
+              </div>
+            );
           })}
         </div>
         <button type="button" className="log-end-btn" onClick={() => setShowPreview(false)}>
@@ -244,7 +257,25 @@ export default function SessionPlayer({
     );
   }
 
-  // --- Station view: one exercise card at a time ---
+  // --- Station view: one exercise (or one superset) at a time ---
+  const stationPos = stations.findIndex((st) => st.includes(exercise));
+  const station = stations[stationPos];
+  const isLastStation = stationPos === stations.length - 1;
+  const goToStation = (pos: number) => setStationIndex(exercises.indexOf(stations[pos][0]));
+
+  // In a superset, rest only starts once every exercise in it has that
+  // set number done (or doesn't have that many sets).
+  const roundFinished = (completed: Exercise, setNumber: number) =>
+    station.every((other) => {
+      if (other.id === completed.id) return true;
+      const mainSets = other.ascending_sets?.length || (other.prescribed_sets ?? 1);
+      if (setNumber > mainSets + (other.backdown_sets ?? 0)) return true;
+      const row = loggedSets.find((l) => l.exercise_id === other.id && l.set_number === setNumber);
+      if (!row || row.status === "pending") return false;
+      return row.status === "completed" || row.status === "skipped" || row.rpe != null;
+    });
+
+  const renderExercise = (exercise: Exercise) => {
   const existingForExercise = loggedSets.filter((s) => s.exercise_id === exercise.id);
   const highestLoggedSetNumber = existingForExercise.reduce((max, s) => Math.max(max, s.set_number), 0);
   const extraSets = extraSetsByExercise[exercise.id] ?? 0;
@@ -252,7 +283,6 @@ export default function SessionPlayer({
   const mainSetCount = ascendingSets ? ascendingSets.length : exercise.prescribed_sets ?? 1;
   const backdownSetCount = exercise.backdown_sets ?? 0;
   const topSetSummary = prescribedSummary(exercise);
-  const isLastExercise = clampedIndex === exercises.length - 1;
   const color = exercise.exercise_inventory ? liftColors[exercise.exercise_inventory.lift] : "#9a9a9e";
   const totalSetCount = mainSetCount + backdownSetCount;
   const allSetNumbers = Array.from(
@@ -271,9 +301,7 @@ export default function SessionPlayer({
   const isComplete = allSetsLogged(exercise, loggedSets);
 
   return (
-    <div>
-      {header}
-      {weekdayStrip}
+    <Fragment key={exercise.id}>
       {exercise.coach_cue?.trim() && (
         <div className="cue-card">
           <div className="cue-label">Cues</div>
@@ -335,7 +363,9 @@ export default function SessionPlayer({
                   ascendingEntry={ascendingSets && setNumber <= ascendingSets.length ? ascendingSets[setNumber - 1] : null}
                   existing={existingForExercise.find((s) => s.set_number === setNumber) ?? null}
                   onSave={(patch) => onSaveSet(exercise.id, setNumber, patch)}
-                  onSetCompleted={onSetCompleted}
+                  onSetCompleted={() => {
+                    if (roundFinished(exercise, setNumber)) onSetCompleted?.();
+                  }}
                   rpeChartLogs={rpeChartLogs}
                 />
               ))}
@@ -369,7 +399,9 @@ export default function SessionPlayer({
                     ascendingEntry={null}
                     existing={existingForExercise.find((s) => s.set_number === setNumber) ?? null}
                     onSave={(patch) => onSaveSet(exercise.id, setNumber, patch)}
-                    onSetCompleted={onSetCompleted}
+                    onSetCompleted={() => {
+                      if (roundFinished(exercise, setNumber)) onSetCompleted?.();
+                    }}
                     rpeChartLogs={rpeChartLogs}
                   />
                 ))}
@@ -404,19 +436,35 @@ export default function SessionPlayer({
           onBlur={(e) => onSaveNotes(exercise.id, { notes: e.target.value || null })}
         />
       </div>
+    </Fragment>
+  );
+  };
+
+  return (
+    <div>
+      {header}
+      {weekdayStrip}
+      {station.length > 1 ? (
+        <div className="log-superset-station">
+          <div className="superset-label">Superset</div>
+          {station.map(renderExercise)}
+        </div>
+      ) : (
+        renderExercise(exercise)
+      )}
       <div className="toolbar" style={{ marginTop: "1rem", flexWrap: "nowrap" }}>
-        {clampedIndex > 0 && (
-          <button type="button" className="log-nav-btn" onClick={() => setStationIndex(clampedIndex - 1)}>
+        {stationPos > 0 && (
+          <button type="button" className="log-nav-btn" onClick={() => goToStation(stationPos - 1)}>
             ← Previous
           </button>
         )}
-        {!isLastExercise && (
-          <button type="button" className="log-nav-btn primary" onClick={() => setStationIndex(clampedIndex + 1)}>
+        {!isLastStation && (
+          <button type="button" className="log-nav-btn primary" onClick={() => goToStation(stationPos + 1)}>
             Next →
           </button>
         )}
       </div>
-      {isLastExercise && (
+      {isLastStation && (
         <button type="button" className="log-end-btn" onClick={endSession}>
           End session
         </button>

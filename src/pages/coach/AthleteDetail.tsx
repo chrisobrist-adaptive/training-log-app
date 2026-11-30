@@ -360,6 +360,7 @@ export default function AthleteDetail() {
                     backdown_rpe: ex.backdown_rpe,
                     backdown_rir: ex.backdown_rir,
                     ascending_sets: ex.ascending_sets,
+                    superset_group: ex.superset_group,
                     coach_cue: ex.coach_cue,
                   })),
                 );

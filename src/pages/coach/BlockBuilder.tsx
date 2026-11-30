@@ -76,6 +76,7 @@ import type {
 } from "../../lib/types";
 import ExerciseInventoryPicker from "../../components/ExerciseInventoryPicker";
 import PlannedMetricsTable from "../../components/PlannedMetricsTable";
+import { joinWithNext, leaveSuperset, supersetRuns } from "../../lib/supersets";
 import { blockStartMonday } from "../../lib/blockCalendar";
 
 // The three lifts that carry a per-week training max (override on
@@ -182,6 +183,7 @@ function copyableExerciseFields(ex: Exercise) {
     backdown_rpe: ex.backdown_rpe,
     backdown_rir: ex.backdown_rir,
     ascending_sets: ex.ascending_sets,
+    superset_group: ex.superset_group,
     coach_cue: ex.coach_cue,
   };
 }
@@ -1022,8 +1024,20 @@ export default function BlockBuilder() {
                 {exercisesForDay(day.id).map((ex, idx, dayExercises) => {
                   const preview = prescribedSetPreview(ex, activeWeekOneRm);
                   const isWarning = preview?.startsWith("No training max") ?? false;
+                  const supersetRun = supersetRuns(dayExercises).find((run) => run.includes(ex)) ?? [ex];
+                  const inSuperset = supersetRun.length > 1;
+                  const isLastInDay = idx === dayExercises.length - 1;
+                  // Pairs with the exercise below; the last one in the day
+                  // pairs with the exercise above instead.
+                  const joinIndex = isLastInDay ? idx - 1 : idx;
+                  const canJoin =
+                    joinIndex >= 0 && !(supersetRun.includes(dayExercises[joinIndex]) && supersetRun.includes(dayExercises[joinIndex + 1]));
                   return (
-                    <div key={ex.id}>
+                    <div
+                      key={ex.id}
+                      className={inSuperset ? `superset-item${supersetRun[supersetRun.length - 1] === ex ? " last" : ""}` : undefined}
+                    >
+                      {inSuperset && supersetRun[0] === ex && <div className="superset-label">Superset</div>}
                       {isWarning && (
                         <div style={{ fontSize: "0.8rem", color: "var(--warn)", padding: "0 0.1rem", margin: "0 0 0.3rem" }}>{preview}</div>
                       )}
@@ -1106,8 +1120,8 @@ export default function BlockBuilder() {
                             <button
                               type="button"
                               className="secondary-button"
-                              title="Ascending or backdown sets"
-                              aria-label="Ascending or backdown sets"
+                              title="Ascending sets, backdown sets or superset"
+                              aria-label="Ascending sets, backdown sets or superset"
                               aria-expanded={setMenuExerciseId === ex.id}
                               onClick={() => setSetMenuExerciseId((cur) => (cur === ex.id ? null : ex.id))}
                             >
@@ -1135,6 +1149,30 @@ export default function BlockBuilder() {
                                     }}
                                   >
                                     Backdown sets
+                                  </button>
+                                )}
+                                {canJoin && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      joinWithNext(dayExercises, joinIndex).forEach(({ id, superset_group }) => updateExerciseField(id, { superset_group }));
+                                      setSetMenuExerciseId(null);
+                                    }}
+                                  >
+                                    {isLastInDay ? "Superset with exercise above" : "Superset with exercise below"}
+                                  </button>
+                                )}
+                                {inSuperset && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      leaveSuperset(dayExercises, ex.id).forEach(({ id, superset_group }) => updateExerciseField(id, { superset_group }));
+                                      setSetMenuExerciseId(null);
+                                    }}
+                                  >
+                                    Remove from superset
                                   </button>
                                 )}
                               </div>

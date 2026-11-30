@@ -9,3 +9,8 @@
 .log-calendar-back{background:none;border:0;padding:0;margin:0 0 .15rem;color:var(--accent);font:inherit;font-size:1.35rem;font-weight:600;display:flex;align-items:center;gap:.3rem;cursor:pointer}.log-calendar-back span{font-size:1.9rem;line-height:1;margin-top:-.15rem}
 .workload-summary h1{margin-bottom:.2rem}.workload-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:.75rem .25rem;margin:1rem 0 1.25rem}
 .muscle-radar-panel{max-width:520px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:.5rem;margin-bottom:1.25rem}
+.superset-label{color:var(--accent);font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.superset-item{position:relative}.superset-item:before{content:"";position:absolute;left:-.6rem;top:0;bottom:0;width:3px;background:var(--accent)}.superset-item.last{margin-bottom:.6rem}.superset-item .superset-label{margin-bottom:.3rem}
+.log-superset-group{display:flex;flex-direction:column;gap:.4rem;border:1px solid var(--accent-border);border-radius:18px;padding:.6rem}.log-superset-group .superset-label{padding-left:.3rem}
+.log-superset-station>.superset-label{margin-top:1rem}.log-superset-station>.superset-label+.log-exercise-card{margin-top:.5rem}
+.superset-item:not(.last):before{bottom:-.4rem}.set-type-menu-list button{white-space:nowrap}

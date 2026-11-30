@@ -108,6 +108,7 @@ export type Database = {
           prescribed_rir: number | null
           prescribed_rpe: number | null
           prescribed_sets: number | null
+          superset_group: string | null
           training_day_id: string
         }
         Insert: {
@@ -134,6 +135,7 @@ export type Database = {
           prescribed_rir?: number | null
           prescribed_rpe?: number | null
           prescribed_sets?: number | null
+          superset_group?: string | null
           training_day_id: string
         }
         Update: {
@@ -160,6 +162,7 @@ export type Database = {
           prescribed_rir?: number | null
           prescribed_rpe?: number | null
           prescribed_sets?: number | null
+          superset_group?: string | null
           training_day_id?: string
         }
       }
