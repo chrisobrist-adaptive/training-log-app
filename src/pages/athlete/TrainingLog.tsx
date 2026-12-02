@@ -12,7 +12,7 @@ import { loggedVolume } from "../../lib/muscleGroups";
 import RestTimer, { type RestTimerHandle } from "../../components/RestTimer";
 import { blockStartMonday, calendarPosition } from "../../lib/blockCalendar";
 import type { RpeChartLog } from "../../lib/rpeChart";
-import type { Block, Week, TrainingDay, Exercise, LoggedSet, VbtCheck } from "../../lib/types";
+import type { Block, Week, TrainingDay, Exercise, LoggedSet, VbtCheck, PeriodizationBlock, PeriodizationMacrocycle } from "../../lib/types";
 
 // RECONSTRUCTED 2026-10-05 from the live production bundle, together with
 // the rolling-calendar feature described below. The unchanged parts (data
@@ -370,15 +370,15 @@ export default function TrainingLog() {
   // VBT autoregulation (when the coach has switched it on): this week's
   // planned periodization phase and the athlete's saved warm-up checks.
   const vbtEnabled = !!profile?.vbt_enabled;
-  const [vbtCell, setVbtCell] = useState<WeekCell | null>(null);
+  const [vbtPlan, setVbtPlan] = useState<{ macros: PeriodizationMacrocycle[]; blocks: PeriodizationBlock[] } | null>(null);
   const [vbtChecks, setVbtChecks] = useState<VbtCheck[]>([]);
   useEffect(() => {
     if (!profile || !vbtEnabled) return;
     (async () => {
       const { data: macros } = await supabase.from("periodization_macrocycles").select("*").eq("athlete_id", profile.id);
-      if (!macros?.length) return setVbtCell(null);
+      if (!macros?.length) return setVbtPlan(null);
       const { data: pBlocks } = await supabase.from("periodization_blocks").select("*").in("macrocycle_id", macros.map((m) => m.id));
-      setVbtCell(weekCellFor(macros, pBlocks ?? [], new Date()));
+      setVbtPlan({ macros, blocks: pBlocks ?? [] });
     })();
   }, [profile?.id, vbtEnabled]);
 
@@ -404,8 +404,20 @@ export default function TrainingLog() {
     if (error) window.alert(`Couldn't save your VBT check: ${error.message}`);
   };
 
+  // The periodization week matching the calendar week of the training week
+  // being logged (Monday the block started + week number), so logging a
+  // week early or late still picks up that week's planned phase.
+  const vbtCellFor = (): WeekCell | null => {
+    const block = blocks.find((b) => b.id === activeBlockId);
+    const week = weeks.find((w) => w.id === activeWeekId);
+    if (!vbtPlan || !block?.deployed_at || !week) return null;
+    const monday = blockStartMonday(block.deployed_at);
+    monday.setDate(monday.getDate() + 7 * (week.week_number - 1));
+    return weekCellFor(vbtPlan.macros, vbtPlan.blocks, monday);
+  };
+
   const sessionVbt: SessionVbt | null =
-    vbtEnabled && profile ? { athleteId: profile.id, cell: vbtCell, checks: vbtChecks, onSave: saveVbt } : null;
+    vbtEnabled && profile ? { athleteId: profile.id, cell: vbtCellFor(), checks: vbtChecks, onSave: saveVbt } : null;
 
   const loadActiveWeekData = async () => {
     if (!activeWeekId) return;
