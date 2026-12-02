@@ -14,6 +14,7 @@ import MacroReview from "../../components/MacroReview";
 import CompetitionPanel from "../../components/CompetitionPanel";
 import { blockStartMonday, calendarPosition, todayWeekday, type CalendarPosition } from "../../lib/blockCalendar";
 import TrendChart from "../../components/TrendChart";
+import { exportAthleteBlocks } from "../../lib/exportBlocks";
 import MuscleRadar from "../../components/MuscleRadar";
 import { loggedVolume, plannedVolume } from "../../lib/muscleGroups";
 import { plannedSetSummary, loggedSetsForExercise } from "../../lib/sessionPlayerHelpers";
@@ -68,6 +69,19 @@ export default function AthleteDetail() {
   const [activeLift, setActiveLift] = useState<"squat" | "bench" | "deadlift" | "total">("total");
   const [oneRmsByWeek, setOneRmsByWeek] = useState<Record<string, WeekEffective1Rm>>({});
   const [deletingAthlete, setDeletingAthlete] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportToExcel = async () => {
+    if (!athleteId || exporting) return;
+    setExporting(true);
+    try {
+      const { blocks } = await exportAthleteBlocks(athleteId);
+      if (blocks === 0) window.alert("This athlete has no deployed blocks yet, so the file only has their details.");
+    } catch (e) {
+      window.alert(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setExporting(false);
+    }
+  };
   const [duplicatingBlockId, setDuplicatingBlockId] = useState<string | null>(null);
 
   // "Session log" section state — the selected week's training days,
@@ -401,6 +415,14 @@ export default function AthleteDetail() {
         </div>
         {view === "overview" && (
           <div className="toolbar">
+            <button
+              className="secondary-button"
+              onClick={exportToExcel}
+              disabled={exporting}
+              title="Download their last 3 blocks (or as many as they have) as an Excel file"
+            >
+              {exporting ? "Exporting…" : "Export to Excel"}
+            </button>
             <button className="danger-button" onClick={deleteAthlete} disabled={deletingAthlete}>
               {deletingAthlete ? "Deleting…" : "Delete athlete"}
             </button>

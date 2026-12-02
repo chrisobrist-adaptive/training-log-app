@@ -33,7 +33,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
         // iOS launch images are fetched by iOS itself (one per device), not
         // by the page — no reason for every device to precache all of them.
-        globIgnores: ['splash/**'],
+        // exceljs is only loaded when a coach exports to Excel — don't make
+        // every athlete's phone download it.
+        globIgnores: ['splash/**', 'assets/exceljs*.js'],
         // Keep Google Fonts on the device so a cold launch doesn't wait on
         // the network for them.
         runtimeCaching: [
