@@ -27,6 +27,19 @@ import {
 import { supersetRuns } from "../lib/supersets";
 import SetRow from "./SetRow";
 import VelocitySection from "./VelocitySection";
+import VbtCheckCard from "./VbtCheckCard";
+import type { VbtCheck } from "../lib/types";
+import type { WeekCell } from "../lib/periodizationWeeks";
+import { phaseForLift, topSets } from "../lib/vbt";
+
+// VBT autoregulation for this athlete (null when the coach hasn't switched
+// it on): the planned periodization week, and this week's saved checks.
+export interface SessionVbt {
+  athleteId: string;
+  cell: WeekCell | null;
+  checks: VbtCheck[];
+  onSave: (exercise: Exercise, patch: Partial<VbtCheck>) => void;
+}
 
 function stationKey(dayId: string) {
   return `log-station:${dayId}`;
@@ -70,6 +83,7 @@ interface SessionPlayerProps {
   // Open on the session preview even if sets are already logged (the
   // athlete picked this day themselves, rather than reopening the app).
   startOnPreview?: boolean;
+  vbt?: SessionVbt | null;
   ref?: Ref<SessionPlayerHandle>;
 }
 
@@ -92,6 +106,7 @@ export default function SessionPlayer({
   rpeChartLogs,
   onViewChange,
   startOnPreview = false,
+  vbt = null,
   ref,
 }: SessionPlayerProps) {
   const [stationIndex, setStationIndex] = useState(() => {
@@ -305,6 +320,10 @@ export default function SessionPlayer({
   const backdownTableRange = backdownSetCount > 0 ? [...backdownRange, ...overflowRange] : [];
   const backdownNote = backdownSummary(exercise);
   const isComplete = allSetsLogged(exercise, loggedSets);
+  const top = vbt ? topSets(exercise, oneRms) : null;
+  const vbtCheck = vbt?.checks.find((c) => c.exercise_id === exercise.id) ?? null;
+  const loadOverride = top && vbtCheck?.decision === "used" && vbtCheck.suggested_load != null ? Number(vbtCheck.suggested_load) : null;
+  const overrideFor = (setNumber: number) => (loadOverride != null && top!.setNumbers.includes(setNumber) ? loadOverride : null);
 
   return (
     <Fragment key={exercise.id}>
@@ -347,6 +366,17 @@ export default function SessionPlayer({
             {topSetSummary}
           </p>
         )}
+        {vbt && top && (
+          <VbtCheckCard
+            key={`vbt-${exercise.id}`}
+            exercise={exercise}
+            athleteId={vbt.athleteId}
+            phase={phaseForLift(vbt.cell, exercise.exercise_inventory?.lift)}
+            topLoad={top.load}
+            check={vbtCheck}
+            onSave={(patch) => vbt.onSave(exercise, patch)}
+          />
+        )}
         {topTableRange.length > 0 && (
           <table className="log-set-table">
             <thead>
@@ -361,7 +391,8 @@ export default function SessionPlayer({
             <tbody>
               {topTableRange.map((setNumber) => (
                 <SetRow
-                  key={`${exercise.id}-${setNumber}`}
+                  key={`${exercise.id}-${setNumber}-${overrideFor(setNumber) ?? ""}`}
+                  loadOverride={overrideFor(setNumber)}
                   setNumber={setNumber}
                   exercise={exercise}
                   oneRms={oneRms}

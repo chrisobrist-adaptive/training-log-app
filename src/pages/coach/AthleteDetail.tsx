@@ -18,7 +18,7 @@ import { exportAthleteBlocks } from "../../lib/exportBlocks";
 import MuscleRadar from "../../components/MuscleRadar";
 import { loggedVolume, plannedVolume } from "../../lib/muscleGroups";
 import { plannedSetSummary, loggedSetsForExercise } from "../../lib/sessionPlayerHelpers";
-import type { Block, Week, TrainingDay, Exercise, LoggedSet, Profile, WeeklyMetrics, WeekEffective1Rm } from "../../lib/types";
+import type { Block, Week, TrainingDay, Exercise, LoggedSet, Profile, WeeklyMetrics, WeekEffective1Rm, VbtCheck } from "../../lib/types";
 
 // RECONSTRUCTED 2026-10-11 from the live production bundle (minified `uK`)
 // — the coach's per-athlete page: block list (create/duplicate/delete),
@@ -70,6 +70,16 @@ export default function AthleteDetail() {
   const [oneRmsByWeek, setOneRmsByWeek] = useState<Record<string, WeekEffective1Rm>>({});
   const [deletingAthlete, setDeletingAthlete] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [savingVbt, setSavingVbt] = useState(false);
+  const toggleVbt = async () => {
+    if (!profile) return;
+    const next = !profile.vbt_enabled;
+    setSavingVbt(true);
+    const { error } = await supabase.from("profiles").update({ vbt_enabled: next }).eq("id", profile.id);
+    setSavingVbt(false);
+    if (error) window.alert(`Couldn't change VBT: ${error.message}`);
+    else setProfile({ ...profile, vbt_enabled: next });
+  };
   const exportToExcel = async () => {
     if (!athleteId || exporting) return;
     setExporting(true);
@@ -89,6 +99,7 @@ export default function AthleteDetail() {
   const [sessionDays, setSessionDays] = useState<TrainingDay[]>([]);
   const [sessionExercises, setSessionExercises] = useState<AthleteDetailExercise[]>([]);
   const [sessionLoggedSets, setSessionLoggedSets] = useState<LoggedSet[]>([]);
+  const [sessionVbtChecks, setSessionVbtChecks] = useState<VbtCheck[]>([]);
   const [sessionLoading, setSessionLoading] = useState(false);
   const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
   // Days / weeks where the athlete wrote a note on at least one exercise,
@@ -231,6 +242,11 @@ export default function AthleteDetail() {
             .select("*")
             .in("exercise_id", exercises.map((ex) => ex.id));
           setSessionLoggedSets(setRows ?? []);
+          const { data: vbtRows } = await supabase
+            .from("vbt_checks")
+            .select("*")
+            .in("exercise_id", exercises.map((ex) => ex.id));
+          setSessionVbtChecks((vbtRows ?? []) as unknown as VbtCheck[]);
         } else {
           setSessionLoggedSets([]);
         }
@@ -415,6 +431,15 @@ export default function AthleteDetail() {
         </div>
         {view === "overview" && (
           <div className="toolbar">
+            <button
+              className={`secondary-button vbt-toggle${profile.vbt_enabled ? " on" : ""}`}
+              onClick={toggleVbt}
+              disabled={savingVbt}
+              aria-pressed={!!profile.vbt_enabled}
+              title="Suggest top-set loads from their warm-up velocities"
+            >
+              VBT autoregulation: {profile.vbt_enabled ? "On" : "Off"}
+            </button>
             <button
               className="secondary-button"
               onClick={exportToExcel}
@@ -632,22 +657,34 @@ export default function AthleteDetail() {
                               </td>
                             </tr>
                           ) : null;
+                          const vbt = sessionVbtChecks.find((c) => c.exercise_id === ex.id);
+                          const vbtRow = vbt && (vbt.warmups ?? []).some((w) => w.weight && w.velocity) ? (
+                            <tr key={`${ex.id}-vbt`} className="session-note-row">
+                              <td colSpan={5}>
+                                <div className="session-note">
+                                  <span className="session-note-label">VBT</span>
+                                  <span className="session-note-text">{vbtSummary(vbt)}</span>
+                                </div>
+                              </td>
+                            </tr>
+                          ) : null;
+                          const extras = [vbtRow, noteRow].filter(Boolean);
                           if (loggedForExercise.length === 0) {
                             return [
-                              <tr key={ex.id} className={noteRow ? "has-note" : undefined}>
-                                <td rowSpan={noteRow ? 2 : 1}>{nameCell}</td>
+                              <tr key={ex.id} className={extras.length ? "has-note" : undefined}>
+                                <td rowSpan={1 + extras.length}>{nameCell}</td>
                                 <td colSpan={5} className="muted">
                                   Planned: {plannedSetSummary(ex, activeWeekId ? (oneRmsByWeek[activeWeekId] ?? null) : null)} — not logged yet
                                 </td>
                               </tr>,
-                              noteRow,
+                              ...extras,
                             ];
                           }
                           const mainSetCount = ex.ascending_sets && ex.ascending_sets.length > 0 ? ex.ascending_sets.length : (ex.prescribed_sets ?? 1);
                           return [
                             ...loggedForExercise.map((s, idx) => (
-                            <tr key={s.id} className={noteRow && idx === loggedForExercise.length - 1 ? "has-note" : undefined}>
-                              {idx === 0 && <td rowSpan={loggedForExercise.length + (noteRow ? 1 : 0)}>{nameCell}</td>}
+                            <tr key={s.id} className={extras.length && idx === loggedForExercise.length - 1 ? "has-note" : undefined}>
+                              {idx === 0 && <td rowSpan={loggedForExercise.length + extras.length}>{nameCell}</td>}
                               <td className="muted">
                                 {s.set_number}
                                 {ex.backdown_sets != null && s.set_number > mainSetCount ? " (backdown)" : ""}
@@ -666,7 +703,7 @@ export default function AthleteDetail() {
                               </td>
                             </tr>
                             )),
-                            noteRow,
+                            ...extras,
                           ];
                         })}
                       </tbody>
@@ -680,6 +717,21 @@ export default function AthleteDetail() {
       )}
     </AthleteLayout>
   );
+}
+
+// "100×0.85 · 120×0.72 · 135×0.61 m/s → +2.5 kg (152.5 kg), used"
+function vbtSummary(c: VbtCheck): string {
+  const warmups = (c.warmups ?? []).filter((w) => w.weight && w.velocity).map((w) => `${w.weight}×${w.velocity}`).join(" · ");
+  const prescribed = c.prescribed_load != null ? Number(c.prescribed_load) : null;
+  const suggested = c.suggested_load != null ? Number(c.suggested_load) : null;
+  let verdict = "";
+  if (c.outcome === "baseline") verdict = "building baseline";
+  else if (c.outcome === "keep") verdict = `keep ${prescribed ?? ""} kg`;
+  else if (suggested != null && prescribed != null) {
+    const diff = Number((suggested - prescribed).toFixed(2));
+    verdict = `${diff > 0 ? "+" : "−"}${Math.abs(diff)} kg (${suggested} kg)${c.decision === "used" ? ", used" : c.decision === "kept" ? ", kept prescribed" : ""}`;
+  }
+  return `${warmups} m/s${verdict ? ` → ${verdict}` : ""}${c.phase ? ` · ${c.phase}` : ""}`;
 }
 
 // Small speech-bubble marker for "the athlete left a note here".

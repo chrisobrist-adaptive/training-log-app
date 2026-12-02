@@ -5,13 +5,14 @@ import { supabase } from "../../lib/supabaseClient";
 import { fetchRpeChartLogs, loadOneRmsForWeeks } from "../../lib/queries";
 import BlockSwitcher from "../../components/BlockSwitcher";
 import CalendarStrip, { type CalendarSlot } from "../../components/CalendarStrip";
-import SessionPlayer, { type SessionPlayerHandle } from "../../components/SessionPlayer";
+import SessionPlayer, { type SessionPlayerHandle, type SessionVbt } from "../../components/SessionPlayer";
+import { weekCellFor, type WeekCell } from "../../lib/periodizationWeeks";
 import MuscleRadar from "../../components/MuscleRadar";
 import { loggedVolume } from "../../lib/muscleGroups";
 import RestTimer, { type RestTimerHandle } from "../../components/RestTimer";
 import { blockStartMonday, calendarPosition } from "../../lib/blockCalendar";
 import type { RpeChartLog } from "../../lib/rpeChart";
-import type { Block, Week, TrainingDay, Exercise, LoggedSet } from "../../lib/types";
+import type { Block, Week, TrainingDay, Exercise, LoggedSet, VbtCheck } from "../../lib/types";
 
 // RECONSTRUCTED 2026-10-05 from the live production bundle, together with
 // the rolling-calendar feature described below. The unchanged parts (data
@@ -366,6 +367,46 @@ export default function TrainingLog() {
     fetchRpeChartLogs(profile.id).then(setRpeChartLogs);
   }, [profile?.id]);
 
+  // VBT autoregulation (when the coach has switched it on): this week's
+  // planned periodization phase and the athlete's saved warm-up checks.
+  const vbtEnabled = !!profile?.vbt_enabled;
+  const [vbtCell, setVbtCell] = useState<WeekCell | null>(null);
+  const [vbtChecks, setVbtChecks] = useState<VbtCheck[]>([]);
+  useEffect(() => {
+    if (!profile || !vbtEnabled) return;
+    (async () => {
+      const { data: macros } = await supabase.from("periodization_macrocycles").select("*").eq("athlete_id", profile.id);
+      if (!macros?.length) return setVbtCell(null);
+      const { data: pBlocks } = await supabase.from("periodization_blocks").select("*").in("macrocycle_id", macros.map((m) => m.id));
+      setVbtCell(weekCellFor(macros, pBlocks ?? [], new Date()));
+    })();
+  }, [profile?.id, vbtEnabled]);
+
+  const saveVbt = async (exercise: Exercise, patch: Partial<VbtCheck>) => {
+    if (!profile) return;
+    setVbtChecks((prev) => {
+      const idx = prev.findIndex((c) => c.exercise_id === exercise.id);
+      if (idx === -1) return [...prev, { id: `local-${exercise.id}`, exercise_id: exercise.id, athlete_id: profile.id, warmups: [], ...patch } as VbtCheck];
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...patch };
+      return next;
+    });
+    const { error } = await supabase.from("vbt_checks").upsert(
+      {
+        exercise_id: exercise.id,
+        athlete_id: profile.id,
+        exercise_inventory_id: exercise.exercise_inventory_id,
+        updated_at: new Date().toISOString(),
+        ...patch,
+      },
+      { onConflict: "exercise_id" },
+    );
+    if (error) window.alert(`Couldn't save your VBT check: ${error.message}`);
+  };
+
+  const sessionVbt: SessionVbt | null =
+    vbtEnabled && profile ? { athleteId: profile.id, cell: vbtCell, checks: vbtChecks, onSave: saveVbt } : null;
+
   const loadActiveWeekData = async () => {
     if (!activeWeekId) return;
     const { data: dayRows, error: dayErr } = await supabase
@@ -409,11 +450,18 @@ export default function TrainingLog() {
       return;
     }
     setLoggedSets((setRows ?? []) as LoggedSet[]);
+    if (vbtEnabled) {
+      const { data: checkRows } = await supabase
+        .from("vbt_checks")
+        .select("*")
+        .in("exercise_id", loadedExercises.map((e) => e.id));
+      setVbtChecks((checkRows ?? []) as unknown as VbtCheck[]);
+    }
   };
 
   useEffect(() => {
     loadActiveWeekData();
-  }, [activeWeekId]);
+  }, [activeWeekId, vbtEnabled]);
 
   const sortedWeekDays = useMemo(
     () => weekTrainingDays.slice().sort((a, b) => a.order_index - b.order_index),
@@ -660,6 +708,7 @@ export default function TrainingLog() {
             }}
             onSetCompleted={() => restTimerRef.current?.startDefault()}
             rpeChartLogs={rpeChartLogs}
+            vbt={sessionVbt}
           />
         </div>
       )}

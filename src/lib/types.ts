@@ -32,6 +32,8 @@ export type WeeklyMetrics = Tables["weekly_metrics"]["Row"];
 export type PeriodizationMacrocycle = Tables["periodization_macrocycles"]["Row"];
 export type PeriodizationBlock = Tables["periodization_blocks"]["Row"];
 export type WeekEffective1Rm = Views["week_effective_1rm"]["Row"];
+export type VbtCheck = Omit<Tables["vbt_checks"]["Row"], "warmups"> & { warmups: VbtWarmup[] };
+export type VbtWarmup = { weight: number | null; velocity: number | null };
 
 // The exercises table row, joined against its exercise_inventory row —
 // every real query in this app selects exercises this way (e.g.

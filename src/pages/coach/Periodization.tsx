@@ -3,33 +3,13 @@ import { useParams } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import type { PeriodizationBlock, PeriodizationMacrocycle, Profile } from "../../lib/types";
 import AthleteLayout from "../../components/AthleteLayout";
+import { addDays, buildWeekCells, dateKey, mondayOf, parseLocalDate, weekLabels, type WeekCell } from "../../lib/periodizationWeeks";
 
 // Fixed set — a real <select> instead of the old free-text-with-suggestions
 // input, so every block's phase is always one of exactly these four.
 const PHASE_OPTIONS = ["Transition", "Preparatory", "Development", "Competition"] as const;
 
 const WEEKDAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-function mondayOf(d: Date): Date {
-  const copy = new Date(d);
-  const offset = (copy.getDay() + 6) % 7; // Mon=0 ... Sun=6
-  copy.setDate(copy.getDate() - offset);
-  return copy;
-}
-
-function addDays(d: Date, days: number): Date {
-  const copy = new Date(d);
-  copy.setDate(copy.getDate() + days);
-  return copy;
-}
-
-function parseLocalDate(iso: string): Date {
-  return new Date(`${iso}T00:00:00`);
-}
-
-function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 // Standard ISO-8601 week number (matches what the Sheets version showed).
 function isoWeekNumber(d: Date): number {
@@ -40,47 +20,6 @@ function isoWeekNumber(d: Date): number {
   const firstDayNum = (firstThursday.getUTCDay() + 6) % 7;
   firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNum + 3);
   return 1 + Math.round((date.getTime() - firstThursday.getTime()) / (7 * 86400000));
-}
-
-interface WeekCell {
-  monday: Date;
-  macrocycle: PeriodizationMacrocycle;
-  block: PeriodizationBlock;
-  microLabel: string;
-  isMeetWeek: boolean;
-}
-
-// A block's week-by-week microcycle labels. A typed pattern like "001234T"
-// gives one week per character (0 = deload, T = taper, numbers = training
-// weeks — whatever the coach types is shown as-is). Blocks without a pattern
-// fall back to the older count: 1..n, with the last week shown as "0" when
-// deload_last_week is on.
-function weekLabels(block: PeriodizationBlock): string[] {
-  const pattern = (block.week_pattern ?? "").replace(/\s+/g, "");
-  if (pattern) return [...pattern];
-  const n = Math.max(1, block.num_weeks);
-  return Array.from({ length: n }, (_, i) => (block.deload_last_week && i === n - 1 ? "0" : String(i + 1)));
-}
-
-// Lays out one meet's blocks backward from its meet date, same as before —
-// this part of the math hasn't changed, it's just now merged with every
-// other meet's onto one shared timeline instead of getting its own table.
-function buildWeekCells(macrocycle: PeriodizationMacrocycle, blocks: PeriodizationBlock[]): WeekCell[] {
-  const sorted = [...blocks].sort((a, b) => a.order_index - b.order_index);
-  const totalWeeks = sorted.reduce((sum, b) => sum + weekLabels(b).length, 0);
-  if (totalWeeks === 0) return [];
-  const meetMonday = mondayOf(parseLocalDate(macrocycle.meet_date));
-  const cells: WeekCell[] = [];
-  let idx = 0;
-  for (const block of sorted) {
-    for (const microLabel of weekLabels(block)) {
-      const weeksFromEnd = totalWeeks - 1 - idx;
-      const monday = addDays(meetMonday, -7 * weeksFromEnd);
-      cells.push({ monday, macrocycle, block, microLabel, isMeetWeek: idx === totalWeeks - 1 });
-      idx++;
-    }
-  }
-  return cells;
 }
 
 function weeksOutNumber(meetDateIso: string): number {

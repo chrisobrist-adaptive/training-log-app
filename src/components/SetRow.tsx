@@ -39,6 +39,9 @@ interface SetRowProps {
   // prescribed as reps @ RPE with no load (shown as a placeholder only — the
   // athlete types whatever they actually lift).
   rpeChartLogs?: RpeChartLog[] | null;
+  // Top-set load the athlete took from the VBT check, in place of the
+  // prescribed one (until they log their own).
+  loadOverride?: number | null;
 }
 
 export default function SetRow({
@@ -51,8 +54,9 @@ export default function SetRow({
   onSave,
   onSetCompleted,
   rpeChartLogs,
+  loadOverride,
 }: SetRowProps) {
-  const defaultWeight = existing?.weight ?? (isBackdown ? backdownWeight(exercise, oneRms) : ascendingEntry ? ascendingWeight(exercise, ascendingEntry, oneRms) : prescribedWeight(exercise, oneRms));
+  const defaultWeight = existing?.weight ?? loadOverride ?? (isBackdown ? backdownWeight(exercise, oneRms) : ascendingEntry ? ascendingWeight(exercise, ascendingEntry, oneRms) : prescribedWeight(exercise, oneRms));
   const defaultReps = existing?.reps ?? (isBackdown ? backdownReps(exercise) : ascendingEntry ? ascendingEntry.reps : prescribedReps(exercise));
 
   const [weight, setWeight] = useState<number | null>(defaultWeight);

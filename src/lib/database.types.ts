@@ -299,6 +299,7 @@ export type Database = {
           opl_name: string | null
           role: string
           squat_1rm: number | null
+          vbt_enabled: boolean
         }
         Insert: {
           bench_1rm?: number | null
@@ -315,6 +316,7 @@ export type Database = {
           opl_name: string | null
           role: string
           squat_1rm?: number | null
+          vbt_enabled?: boolean
         }
         Update: {
           bench_1rm?: number | null
@@ -331,6 +333,7 @@ export type Database = {
           opl_name?: string | null
           role?: string
           squat_1rm?: number | null
+          vbt_enabled?: boolean
         }
       }
       training_days: {
@@ -357,6 +360,50 @@ export type Database = {
           order_index?: number
           week_id?: string
           weekday?: number | null
+        }
+      }
+      vbt_checks: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          decision: string | null
+          exercise_id: string
+          exercise_inventory_id: string | null
+          id: string
+          outcome: string | null
+          phase: string | null
+          prescribed_load: number | null
+          suggested_load: number | null
+          updated_at: string
+          warmups: Json
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          decision?: string | null
+          exercise_id: string
+          exercise_inventory_id?: string | null
+          id?: string
+          outcome?: string | null
+          phase?: string | null
+          prescribed_load?: number | null
+          suggested_load?: number | null
+          updated_at?: string
+          warmups?: Json
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          decision?: string | null
+          exercise_id?: string
+          exercise_inventory_id?: string | null
+          id?: string
+          outcome?: string | null
+          phase?: string | null
+          prescribed_load?: number | null
+          suggested_load?: number | null
+          updated_at?: string
+          warmups?: Json
         }
       }
       weekly_metrics: {

@@ -19,3 +19,24 @@
 .rest-sheet .rest-adjust:active,.rest-sheet .rest-sheet-close:active,.rest-sheet .rest-main-btn:active{background:var(--accent-fill-strong);color:var(--accent)}
 .training-top-panel .page-subtitle{margin-top:.7rem}.training-top-panel .page-header{margin-bottom:.75rem}.training-top-panel .page-header:last-child{margin-bottom:.25rem}.training-top-panel .log-calendar-back{margin-bottom:0}.training-top-panel .log-calendar-back+.page-subtitle{margin-top:1rem}
 .switcher-text-btn{position:relative;display:inline-flex;align-items:center;gap:.2rem;padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}.switcher-text-btn:after{content:"";position:absolute;inset:-.7rem -.6rem}.switcher-text-btn svg{flex-shrink:0;transition:transform .15s}.switcher-text-btn[aria-expanded=true] svg{transform:rotate(180deg)}
+
+/* VBT check (warm-up velocities → top-set suggestion) */
+.vbt-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;margin:.4rem 0 1rem;padding:.7rem .85rem .85rem}
+.vbt-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+.vbt-title{text-transform:uppercase;letter-spacing:.06em;color:var(--accent-border);font-size:.68rem;font-weight:800}
+.vbt-phase{color:var(--muted);font-size:.72rem;font-weight:600}
+.vbt-table{margin-top:0}
+.vbt-table .log-cell-input{max-width:5rem}
+.vbt-result{border-top:1px solid var(--border);margin-top:.5rem;padding-top:.65rem;text-align:left}
+.vbt-result-main{font-size:1rem;font-weight:800}
+.vbt-result.up .vbt-result-main{color:var(--good)}
+.vbt-result.down .vbt-result-main{color:var(--warn)}
+.vbt-change{font-weight:600;font-size:.88rem}
+.vbt-result-sub{color:var(--muted);font-size:.8rem;margin-top:.15rem}
+.vbt-actions{display:flex;gap:.5rem;margin-top:.7rem}
+.vbt-actions button{flex:1;border-radius:12px;padding:.65rem .5rem;font-size:.88rem;font-weight:700}
+.vbt-use{border:1px solid var(--accent-border);background:var(--accent-fill);color:var(--accent)}
+.vbt-keep{border:1px solid var(--border);background:var(--surface-2);color:var(--text)}
+.vbt-decided{display:flex;align-items:center;gap:.75rem;margin-top:.55rem;font-size:.85rem;font-weight:600}
+.vbt-link{background:0 0;border:none;padding:0;color:var(--muted);font-size:.8rem;text-decoration:underline}
+.secondary-button.vbt-toggle.on{border-color:var(--accent-border);background:var(--accent-fill);color:var(--accent)}
