@@ -28,15 +28,14 @@ import { supersetRuns } from "../lib/supersets";
 import SetRow from "./SetRow";
 import VelocitySection from "./VelocitySection";
 import VbtCheckCard from "./VbtCheckCard";
-import type { VbtCheck } from "../lib/types";
-import type { WeekCell } from "../lib/periodizationWeeks";
-import { phaseForLift, topSets } from "../lib/vbt";
+import type { Block, VbtCheck } from "../lib/types";
+import { phaseFor, topSets } from "../lib/vbt";
 
 // VBT autoregulation for this athlete (null when the coach hasn't switched
-// it on): the planned periodization week, and this week's saved checks.
+// it on): the block (its phase per lift), and this week's saved checks.
 export interface SessionVbt {
   athleteId: string;
-  cell: WeekCell | null;
+  block: Block | null;
   checks: VbtCheck[];
   onSave: (exercise: Exercise, patch: Partial<VbtCheck>) => void;
 }
@@ -92,6 +91,7 @@ export interface SessionPlayerHandle {
 }
 
 export default function SessionPlayer({
+  week,
   day,
   exercises,
   loggedSets,
@@ -371,7 +371,7 @@ export default function SessionPlayer({
             key={`vbt-${exercise.id}`}
             exercise={exercise}
             athleteId={vbt.athleteId}
-            phase={phaseForLift(vbt.cell, exercise.exercise_inventory?.lift)}
+            phase={phaseFor(vbt.block, week, exercise.exercise_inventory?.lift)}
             topLoad={top.load}
             check={vbtCheck}
             onSave={(patch) => vbt.onSave(exercise, patch)}

@@ -22,6 +22,9 @@ export type Database = {
       blocks: {
         Row: {
           athlete_id: string
+          bench_phase: string | null
+          deadlift_phase: string | null
+          squat_phase: string | null
           created_at: string
           deployed_at: string | null
           id: string
@@ -32,6 +35,9 @@ export type Database = {
         }
         Insert: {
           athlete_id: string
+          bench_phase?: string | null
+          deadlift_phase?: string | null
+          squat_phase?: string | null
           created_at?: string
           deployed_at?: string | null
           id?: string
@@ -42,6 +48,9 @@ export type Database = {
         }
         Update: {
           athlete_id?: string
+          bench_phase?: string | null
+          deadlift_phase?: string | null
+          squat_phase?: string | null
           created_at?: string
           deployed_at?: string | null
           id?: string
@@ -468,6 +477,7 @@ export type Database = {
           block_id: string
           deadlift_1rm: number | null
           id: string
+          is_deload: boolean
           squat_1rm: number | null
           status: string
           week_number: number
@@ -477,6 +487,7 @@ export type Database = {
           block_id: string
           deadlift_1rm?: number | null
           id?: string
+          is_deload?: boolean
           squat_1rm?: number | null
           status?: string
           week_number: number
@@ -486,6 +497,7 @@ export type Database = {
           block_id?: string
           deadlift_1rm?: number | null
           id?: string
+          is_deload?: boolean
           squat_1rm?: number | null
           status?: string
           week_number?: number

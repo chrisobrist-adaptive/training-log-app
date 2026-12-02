@@ -83,6 +83,13 @@ import { blockStartMonday } from "../../lib/blockCalendar";
 // `weeks.{lift}_1rm`, inherited/effective value from the
 // `week_effective_1rm` view) — "accessory" deliberately has no row
 // here, matching the minified `mK` array.
+const BLOCK_PHASES = ["Transition", "Preparatory", "Development", "Competition"] as const;
+const PHASE_LIFTS = [
+  { lift: "squat", label: "Squat" },
+  { lift: "bench", label: "Bench" },
+  { lift: "deadlift", label: "Deadlift" },
+] as const;
+
 const TM_LIFTS: { lift: "squat" | "bench" | "deadlift"; label: string }[] = [
   { lift: "squat", label: "Squat" },
   { lift: "bench", label: "Bench" },
@@ -779,6 +786,21 @@ export default function BlockBuilder() {
     }
   };
 
+  // Training phase per lift for this block (drives the VBT increase caps).
+  const setPhase = async (lift: "squat" | "bench" | "deadlift", phase: string | null) => {
+    if (!block) return;
+    const field = `${lift}_phase` as const;
+    setBlock({ ...block, [field]: phase });
+    const { error } = await supabase.from("blocks").update({ [field]: phase }).eq("id", block.id);
+    if (error) window.alert(`Couldn't save the phase: ${error.message}`);
+  };
+
+  const setDeload = async (weekId: string, isDeload: boolean) => {
+    setWeeks((prev) => prev.map((w) => (w.id === weekId ? { ...w, is_deload: isDeload } : w)));
+    const { error } = await supabase.from("weeks").update({ is_deload: isDeload }).eq("id", weekId);
+    if (error) window.alert(`Couldn't save the deload week: ${error.message}`);
+  };
+
   if (!block) return <p className="muted">Loading…</p>;
 
   return (
@@ -849,6 +871,23 @@ export default function BlockBuilder() {
         </div>
       </div>
 
+      <div className="block-phase-row">
+        <span className="block-phase-caption">Phase</span>
+        {PHASE_LIFTS.map(({ lift, label }) => (
+          <label key={lift} className="block-start-picker">
+            {label}
+            <select value={block[`${lift}_phase`] ?? ""} onChange={(e) => setPhase(lift, e.target.value || null)}>
+              <option value="">—</option>
+              {BLOCK_PHASES.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+
       <div className="section">
         <div className="page-header" style={{ marginBottom: "0.75rem" }}>
           <h2 style={{ margin: 0 }}>Weeks</h2>
@@ -860,6 +899,7 @@ export default function BlockBuilder() {
           {weeks.map((w) => (
             <button key={w.id} className={activeWeekId === w.id ? "active" : ""} onClick={() => setActiveWeekId(w.id)} type="button">
               Week {w.week_number}
+              {w.is_deload && <span className="week-tab-deload"> · Deload</span>}
             </button>
           ))}
         </div>
@@ -907,6 +947,12 @@ export default function BlockBuilder() {
                   </label>
                 );
               })}
+              {activeWeek && (
+                <label className="deload-check">
+                  <input type="checkbox" checked={activeWeek.is_deload} onChange={(e) => setDeload(activeWeek.id, e.target.checked)} />
+                  Deload week
+                </label>
+              )}
             </div>
 
             <h3 style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.02em" }}>

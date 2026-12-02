@@ -348,7 +348,16 @@ export default function AthleteDetail() {
     try {
       const { data: newBlock, error } = await supabase
         .from("blocks")
-        .insert({ athlete_id: athleteId, name: `${block.name} (copy)`, type: block.type, order_index: blocks.length, status: "draft" })
+        .insert({
+          athlete_id: athleteId,
+          name: `${block.name} (copy)`,
+          type: block.type,
+          order_index: blocks.length,
+          status: "draft",
+          squat_phase: block.squat_phase,
+          bench_phase: block.bench_phase,
+          deadlift_phase: block.deadlift_phase,
+        })
         .select("*")
         .single();
       if (error || !newBlock) {
@@ -358,7 +367,7 @@ export default function AthleteDetail() {
       const sourceWeeks = weeks.filter((w) => w.block_id === block.id).sort((a, b) => a.week_number - b.week_number);
       await Promise.all(
         sourceWeeks.map(async (week) => {
-          const { data: newWeek } = await supabase.from("weeks").insert({ block_id: newBlock.id, week_number: week.week_number, status: "not_started" }).select("*").single();
+          const { data: newWeek } = await supabase.from("weeks").insert({ block_id: newBlock.id, week_number: week.week_number, status: "not_started", is_deload: !!week.is_deload }).select("*").single();
           if (!newWeek) return;
           const { data: sourceDays } = await supabase.from("training_days").select("*").eq("week_id", week.id).order("order_index");
           await Promise.all(

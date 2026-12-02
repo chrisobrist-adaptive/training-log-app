@@ -1,7 +1,6 @@
 import { supabase } from "./supabaseClient";
-import type { Exercise, VbtWarmup } from "./types";
+import type { Block, Exercise, VbtWarmup, Week } from "./types";
 import { ascendingWeight, prescribedWeight, type OneRms } from "./exerciseDefaults";
-import type { WeekCell } from "./periodizationWeeks";
 
 // VBT autoregulation. The athlete logs three warm-ups (load + velocity of
 // the best rep) on a main lift. Those are compared with the athlete's own
@@ -11,8 +10,9 @@ import type { WeekCell } from "./periodizationWeeks";
 //
 // Rules (agreed with Chris):
 // - Increases: up to +5 kg in Development, +2.5 kg in Competition, none in
-//   Preparatory/Transition, deload ("0") or taper ("T") weeks, or when the
-//   week isn't in the periodization plan.
+//   Preparatory/Transition, deload weeks, or when the block has no phase set.
+//   The phase (per lift) is set on the block in the program builder, and
+//   the deload tick on the week.
 // - Decreases: −2.5 kg when a bit slow, −5 kg (and "check in with your
 //   coach") when well below usual, in every phase.
 // - Only changes anything when every warm-up agrees (all faster / all slower).
@@ -43,27 +43,26 @@ export interface VbtSuggestion {
 
 export interface VbtPhase {
   phase: string | null; // Development / Competition / Preparatory / Transition
-  microLabel: string | null; // "0" deload, "T" taper, or the week number
+  deload: boolean;
 }
 
-export function phaseForLift(cell: WeekCell | null, lift: string | null | undefined): VbtPhase {
-  if (!cell || (lift !== "squat" && lift !== "bench" && lift !== "deadlift")) return { phase: null, microLabel: null };
-  const block = cell.block as Record<string, unknown>;
-  return { phase: (block[`${lift}_phase`] as string | null) ?? null, microLabel: cell.microLabel };
+export function phaseFor(block: Block | null, week: Week | null, lift: string | null | undefined): VbtPhase {
+  const deload = !!week?.is_deload;
+  if (!block || (lift !== "squat" && lift !== "bench" && lift !== "deadlift")) return { phase: null, deload };
+  return { phase: block[`${lift}_phase`] ?? null, deload };
 }
 
-export function increaseCap({ phase, microLabel }: VbtPhase): number {
-  if (microLabel === "0" || microLabel?.toUpperCase() === "T") return 0;
+export function increaseCap({ phase, deload }: VbtPhase): number {
+  if (deload) return 0;
   if (phase === "Development") return 5;
   if (phase === "Competition") return 2.5;
   return 0;
 }
 
 // Why an increase isn't allowed this week, for the "moving well" message.
-export function capReason({ phase, microLabel }: VbtPhase): string {
-  if (microLabel === "0") return "deload week";
-  if (microLabel?.toUpperCase() === "T") return "taper week";
-  if (!phase) return "no phase planned";
+export function capReason({ phase, deload }: VbtPhase): string {
+  if (deload) return "deload week";
+  if (!phase) return "no phase set";
   return `${phase.toLowerCase()} phase`;
 }
 
