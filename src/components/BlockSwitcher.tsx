@@ -18,8 +18,8 @@
 //         </div>}
 //       </div>
 
-import { useEffect, useRef, useState } from "react";
 import type { Block } from "../lib/types";
+import { useDropdown } from "../lib/useDropdown";
 
 export default function BlockSwitcher({
   blocks,
@@ -36,25 +36,8 @@ export default function BlockSwitcher({
   // Training header). "pill": the original named dropdown trigger.
   variant?: "pill" | "text";
 }) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { open, setOpen, containerRef } = useDropdown();
   const activeBlock = blocks.find((b) => b.id === activeBlockId) ?? null;
-
-  useEffect(() => {
-    if (!open) return;
-    const onMouseDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onMouseDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onMouseDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   if (blocks.length === 0) return null;
 

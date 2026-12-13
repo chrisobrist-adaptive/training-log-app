@@ -4,6 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { fetchAthleteWeekSequence, fetchWeekOneRms, fetchWeeklyMetrics, type WeekWithBlock } from "../../lib/queries";
 import { getFunctionInvokeError } from "../../lib/functionError";
 import BlockSwitcher from "../../components/BlockSwitcher";
+import WeekSwitcher from "../../components/WeekSwitcher";
 import WeekdayStrip from "../../components/WeekdayStrip";
 import LiftCategoryBadge from "../../components/LiftCategoryBadge";
 import WeekSummaryTable, { LIFT_TABS } from "../../components/WeekSummaryTable";
@@ -423,6 +424,17 @@ export default function AthleteDetail() {
     ? sessionExercises.filter((ex) => ex.training_day_id === selectedDay.id).sort((a, b) => a.order_index - b.order_index)
     : [];
 
+  const weekMarkers = (w: Week) => (
+    <>
+      {notedWeekIds.has(w.id) && <NoteFlag />}
+      {completedWeekIds.has(w.id) && (
+        <span style={{ color: "var(--good)", marginLeft: "0.35rem" }} title="Week completed">
+          ✓
+        </span>
+      )}
+    </>
+  );
+
   return (
     <AthleteLayout athleteId={athleteId!} active={view}>
       <div className="page-header">
@@ -508,19 +520,7 @@ export default function AthleteDetail() {
       {view === "overview" && weeks.length > 0 && (
         <div className="section">
           <h2>Weekly metrics</h2>
-          <div className="week-tabs">
-            {weeksInActiveBlock.map((w) => (
-              <button key={w.id} className={activeWeekId === w.id ? "active" : ""} onClick={() => setActiveWeekId(w.id)} type="button">
-                W{w.week_number}
-                {notedWeekIds.has(w.id) && <NoteFlag />}
-                {completedWeekIds.has(w.id) && (
-                  <span style={{ color: "var(--good)", marginLeft: "0.35rem" }} title="Week completed">
-                    ✓
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+          <WeekSwitcher weeks={weeksInActiveBlock} activeWeekId={activeWeekId} onSelect={setActiveWeekId} renderMarkers={weekMarkers} />
           <WeekSummaryTable metricsByLift={metricsByLift} activeLift={activeLift} onLiftChange={setActiveLift} />
         </div>
       )}
@@ -588,19 +588,7 @@ export default function AthleteDetail() {
       {view === "overview" && weeks.length > 0 && (
         <div className="section">
           <h2>Session log</h2>
-          <div className="week-tabs">
-            {weeksInActiveBlock.map((w) => (
-              <button key={w.id} className={activeWeekId === w.id ? "active" : ""} onClick={() => setActiveWeekId(w.id)} type="button">
-                W{w.week_number}
-                {notedWeekIds.has(w.id) && <NoteFlag />}
-                {completedWeekIds.has(w.id) && (
-                  <span style={{ color: "var(--good)", marginLeft: "0.35rem" }} title="Week completed">
-                    ✓
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+          <WeekSwitcher weeks={weeksInActiveBlock} activeWeekId={activeWeekId} onSelect={setActiveWeekId} renderMarkers={weekMarkers} />
           {sessionLoading && <p className="muted">Loading…</p>}
           {!sessionLoading && sessionDays.length === 0 && <p className="muted">Nothing programmed for this week.</p>}
           {!sessionLoading && sessionDays.length > 0 && (

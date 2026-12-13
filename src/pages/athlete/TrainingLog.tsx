@@ -614,9 +614,13 @@ export default function TrainingLog() {
               {selectedDay && activeWeek ? ` · Week ${activeWeek.week_number} · ${selectedDay.day_label}` : ""}
             </div>
           </div>
-          <div className="header-actions">
-            {selectedDay && <RestTimer key={selectedDay.id} ref={restTimerRef} dayId={selectedDay.id} />}
-          </div>
+          {/* Only while an exercise is open — a running rest is kept in
+              localStorage, so it carries on if they pop back to the preview. */}
+          {exerciseOpen && selectedDay && (
+            <div className="header-actions">
+              <RestTimer key={selectedDay.id} ref={restTimerRef} dayId={selectedDay.id} />
+            </div>
+          )}
         </div>
         {activeWeek && !(exerciseOpen && selectedDay) && calendarEl}
       </div>

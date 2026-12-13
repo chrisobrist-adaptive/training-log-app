@@ -3,7 +3,7 @@ import type { Block, Week, WeeklyMetrics, WeekEffective1Rm } from "./types";
 import type { RpeChartLog } from "./rpeChart";
 
 export interface WeekWithBlock extends Week {
-  block: Pick<Block, "id" | "name" | "type" | "order_index" | "status">;
+  block: Pick<Block, "id" | "name" | "type" | "order_index" | "status" | "deployed_at">;
 }
 
 // All of an athlete's weeks, in program order (block order_index, then week_number) —
@@ -11,7 +11,7 @@ export interface WeekWithBlock extends Week {
 export async function fetchAthleteWeekSequence(athleteId: string): Promise<WeekWithBlock[]> {
   const { data: blocks, error: blocksError } = await supabase
     .from("blocks")
-    .select("id, name, type, order_index, status")
+    .select("id, name, type, order_index, status, deployed_at")
     .eq("athlete_id", athleteId)
     .order("order_index");
   if (blocksError || !blocks) return [];

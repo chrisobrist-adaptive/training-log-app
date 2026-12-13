@@ -4,22 +4,33 @@
 // `/history` — reusing the exact same `WeekSummaryTable`/`TrendChart`
 // components AthleteDetail.tsx uses for the coach's view, just scoped
 // to the signed-in athlete's own whole week sequence instead of one
-// they're coaching. Confirmed exact: the default selected week is
-// simply the LAST week in the sequence (most recent), with none of
-// AthleteDetail's "first non-completed, else last" logic — a
-// deliberately simpler default for an athlete looking at their own
-// history rather than a coach jumping into where work is needed.
+// they're coaching. Opens on the week they're on by the calendar (same rule
+// as the Training tab and the coach's athlete page).
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { fetchAthleteWeekSequence, fetchWeeklyMetrics, type WeekWithBlock } from "../../lib/queries";
 import type { WeeklyMetrics } from "../../lib/types";
+import { calendarPosition } from "../../lib/blockCalendar";
+import WeekSwitcher from "../../components/WeekSwitcher";
 import WeekSummaryTable from "../../components/WeekSummaryTable";
 import TrendChart from "../../components/TrendChart";
 import VelocityChart from "../../components/VelocityChart";
 import RpeChart from "../../components/RpeChart";
 
 type LiftKey = "total" | "squat" | "bench" | "deadlift";
+
+// The week the athlete is on by the calendar: today's week, week 1 of the
+// next block if it hasn't started, or the last week once everything's done.
+function currentWeekId(weeks: WeekWithBlock[]): string | null {
+  const weekCounts = new Map<string, number>();
+  for (const w of weeks) weekCounts.set(w.block_id, (weekCounts.get(w.block_id) ?? 0) + 1);
+  const blocks = [...new Map(weeks.map((w) => [w.block_id, w.block])).values()].filter((b) => b.status !== "draft");
+  const pos = calendarPosition(blocks, weekCounts);
+  const weekNumber = pos?.state === "current" ? pos.weekNumber : pos?.state === "upcoming" ? 1 : pos?.totalWeeks;
+  const match = weeks.find((w) => w.block_id === pos?.block.id && w.week_number === weekNumber);
+  return (match ?? weeks[weeks.length - 1])?.id ?? null;
+}
 
 export default function History() {
   const { profile } = useAuth();
@@ -37,7 +48,7 @@ export default function History() {
       setWeeks(weekSequence);
       const metricsRows = await fetchWeeklyMetrics(weekSequence.map((w) => w.id));
       setMetrics(metricsRows);
-      if (weekSequence.length > 0) setActiveWeekId(weekSequence[weekSequence.length - 1].id);
+      setActiveWeekId(currentWeekId(weekSequence));
       setLoading(false);
     })();
   }, [profile]);
@@ -60,13 +71,7 @@ export default function History() {
         </div>
       </div>
       <div className="section">
-        <div className="week-tabs">
-          {weeks.map((w) => (
-            <button key={w.id} className={activeWeekId === w.id ? "active" : ""} onClick={() => setActiveWeekId(w.id)} type="button">
-              {w.block.name} · W{w.week_number}
-            </button>
-          ))}
-        </div>
+        <WeekSwitcher showBlocks weeks={weeks} activeWeekId={activeWeekId} onSelect={setActiveWeekId} />
         <WeekSummaryTable metricsByLift={metricsByLift} activeLift={activeLift} onLiftChange={setActiveLift} />
         <h2 style={{ marginTop: "1.5rem" }}>Trend across blocks</h2>
         <TrendChart weeks={weeks} metrics={metrics} lift={activeLift} />
