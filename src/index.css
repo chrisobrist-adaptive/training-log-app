@@ -22,9 +22,14 @@
 
 /* VBT check (warm-up velocities → top-set suggestion) */
 .vbt-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;margin:.4rem 0 1rem;padding:.7rem .85rem .85rem}
-.vbt-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.35rem}
+.vbt-head{display:flex;align-items:center;gap:.5rem;width:calc(100% + 1.7rem);margin:-.7rem -.85rem 0;padding:.75rem .85rem .5rem;background:0 0;border:none;color:var(--muted);text-align:left;-webkit-tap-highlight-color:transparent}
+.vbt-head svg{flex-shrink:0;transition:transform .15s}
+.vbt-head[aria-expanded=true] svg{transform:rotate(180deg)}
+.vbt-card.collapsed{padding-bottom:0}
+.vbt-card.collapsed .vbt-head{padding-bottom:.75rem}
+.vbt-card.collapsed .vbt-phase{color:var(--text);font-size:.82rem}
 .vbt-title{text-transform:uppercase;letter-spacing:.06em;color:var(--accent-border);font-size:.68rem;font-weight:800}
-.vbt-phase{color:var(--muted);font-size:.72rem;font-weight:600}
+.vbt-phase{margin-left:auto;color:var(--muted);font-size:.72rem;font-weight:600}
 .vbt-table{margin-top:0}
 .vbt-table .log-cell-input{max-width:5rem}
 .vbt-result{border-top:1px solid var(--border);margin-top:.5rem;padding-top:.65rem;text-align:left}

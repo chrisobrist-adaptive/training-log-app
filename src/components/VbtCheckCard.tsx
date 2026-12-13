@@ -6,6 +6,7 @@ import {
   capReason,
   fetchVbtHistory,
   suggest,
+  validWarmups,
   type VbtPhase,
   type VbtPoint,
 } from "../lib/vbt";
@@ -25,6 +26,17 @@ function formatKg(kg: number): string {
   return `${Number(kg.toFixed(2))} kg`;
 }
 
+// Nothing left to do: every warm-up is in and any load change has been
+// answered. A finished check opens collapsed.
+function isFinished(check: VbtCheck | null): boolean {
+  if (!check || validWarmups(check.warmups ?? []).length < REQUIRED_WARMUPS) return false;
+  return check.decision != null || check.outcome === "keep" || check.outcome === "baseline";
+}
+
+function padWarmups(saved: VbtWarmup[]): VbtWarmup[] {
+  return Array.from({ length: Math.max(REQUIRED_WARMUPS, saved.length) }, (_, i) => saved[i] ?? { weight: null, velocity: null });
+}
+
 export default function VbtCheckCard({
   exercise,
   athleteId,
@@ -41,10 +53,16 @@ export default function VbtCheckCard({
   onSave: (patch: Partial<VbtCheck>) => void;
 }) {
   const [history, setHistory] = useState<VbtPoint[] | null>(null);
-  const [warmups, setWarmups] = useState<VbtWarmup[]>(() => {
-    const saved = check?.warmups ?? [];
-    return Array.from({ length: Math.max(REQUIRED_WARMUPS, saved.length) }, (_, i) => saved[i] ?? { weight: null, velocity: null });
-  });
+  const [warmups, setWarmups] = useState<VbtWarmup[]>(() => padWarmups(check?.warmups ?? []));
+  const [collapsed, setCollapsed] = useState(() => isFinished(check));
+
+  // The saved check can arrive just after the card first shows.
+  const checkLoaded = check != null;
+  useEffect(() => {
+    if (!check?.warmups?.length || warmups.some((w) => w.weight != null || w.velocity != null)) return;
+    setWarmups(padWarmups(check.warmups));
+    setCollapsed(isFinished(check));
+  }, [checkLoaded]);
 
   useEffect(() => {
     if (!exercise.exercise_inventory_id) return;
@@ -80,8 +98,25 @@ export default function VbtCheckCard({
     commit(next);
   };
 
-  const decide = (decision: "used" | "kept" | null) =>
+  const decide = (decision: "used" | "kept" | null) => {
     onSave({ decision, suggested_load: result?.load ?? null, outcome: result?.outcome ?? null, prescribed_load: topLoad, phase: phase.phase });
+    if (decision) setCollapsed(true);
+  };
+
+  const toggle = () => {
+    // Save a box that's still being typed in before it's hidden.
+    (document.activeElement as HTMLElement | null)?.blur();
+    setCollapsed((c) => !c);
+  };
+
+  // One-line result beside the title while collapsed.
+  let summary = "";
+  if (result?.outcome === "baseline") summary = `Baseline ${Math.min(result.sessions, BASELINE_SESSIONS)} of ${BASELINE_SESSIONS}`;
+  else if (result?.outcome === "keep" || (result && check?.decision === "kept")) summary = `Top set ${formatKg(topLoad)}`;
+  else if (result) {
+    const change = `${formatKg(result.load)} (${result.change > 0 ? "+" : "−"}${Math.abs(result.change)})`;
+    summary = check?.decision === "used" ? `Top set ${change}` : `Try ${change}`;
+  }
 
   let body: React.ReactNode = null;
   if (result?.outcome === "baseline") {
@@ -144,11 +179,15 @@ export default function VbtCheckCard({
   }
 
   return (
-    <div className="vbt-card">
-      <div className="vbt-head">
+    <div className={`vbt-card${collapsed ? " collapsed" : ""}`}>
+      <button type="button" className="vbt-head" onClick={toggle} aria-expanded={!collapsed}>
         <span className="vbt-title">VBT check</span>
-        {phase.phase && <span className="vbt-phase">{phase.phase}</span>}
-      </div>
+        <span className="vbt-phase">{collapsed ? summary : phase.phase}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div hidden={collapsed}>
       <table className="log-set-table vbt-table">
         <thead>
           <tr>
@@ -180,6 +219,7 @@ export default function VbtCheckCard({
         </tbody>
       </table>
       {body}
+      </div>
     </div>
   );
 }
