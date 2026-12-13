@@ -63,7 +63,7 @@ export default function History() {
   if (weeks.length === 0) return <p className="muted">No training history yet.</p>;
 
   return (
-    <div>
+    <div className="athlete-graphs">
       <div className="page-header">
         <div>
           <h1>Graphs</h1>

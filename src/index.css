@@ -51,3 +51,14 @@
 /* Week dropdown */
 .week-switcher{position:relative;display:inline-block;margin-bottom:1rem}
 .switcher-trigger svg.note-flag,.switcher-trigger[aria-expanded=true] svg.note-flag{color:var(--accent-border);transform:none}
+
+/* Athlete Graphs: centred button rows that fit the card on a phone */
+.athlete-graphs .lift-tabs{flex-wrap:wrap;justify-content:center}
+.athlete-graphs .rpe-chart-controls{justify-content:center}
+.athlete-graphs .week-switcher{display:flex;justify-content:center}
+.athlete-graphs .week-switcher .switcher-panel{left:50%;width:220px;transform:translateX(-50%)}
+@media (width<700px){.athlete-graphs .lift-tabs{gap:.3rem}.athlete-graphs .lift-tabs button{padding:.45rem .48rem;font-size:.78rem}}
+
+/* Athlete Plan calendar: edge to edge on a phone, with tighter columns, so
+   more weeks are visible at once */
+@media (width<700px){.plan-calendar{border-left:none;border-right:none;border-radius:0;margin-left:-1.5rem;margin-right:-1.5rem;padding:.75rem 0}.plan-calendar .periodization-table th,.plan-calendar .periodization-table td{padding:.45rem .34rem}.plan-calendar .periodization-table .pt-row-label{padding-left:.75rem;padding-right:.5rem}}

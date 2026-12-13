@@ -83,7 +83,7 @@ function AppShell({ children }: { children: ReactNode }) {
   if (profile?.role === "athlete") {
     return (
       <div className="app-shell">
-        <main className="app-main app-main-with-tabbar">{children}</main>
+        <main className={`app-main app-main-with-tabbar${location.pathname === "/plan" ? " app-main-wide" : ""}`}>{children}</main>
         <nav className="bottom-tabbar">
           <Link to="/" className={isTrainingTabActive ? "active" : undefined}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">

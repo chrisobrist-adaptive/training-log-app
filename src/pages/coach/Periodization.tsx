@@ -310,7 +310,7 @@ export default function Periodization({ athleteId: athleteIdProp, readOnly = fal
           row-label column pins flush to the visible edge — scrolling the
           padded .section itself let cells slide through the padding gap
           to the left of the labels. */}
-      <div className="section">
+      <div className={`section${readOnly ? " plan-calendar" : ""}`}>
         <div className="pt-scroll">
           <table className="periodization-table">
             <thead>
