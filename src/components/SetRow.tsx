@@ -119,7 +119,7 @@ export default function SetRow({
           step={0.5}
           inputMode="decimal"
           aria-label={`Set ${setNumber} weight`}
-          className="log-cell-input"
+          className={`log-cell-input${existing ? "" : " pending"}`}
           value={weight ?? ""}
           placeholder={suggestion ? `≈${suggestion.weight}` : undefined}
           title={suggestion ? `Suggested from ${suggestion.personal ? "your" : "the default"} RPE chart: ${suggestion.pct.toFixed(1)}%` : undefined}
@@ -132,7 +132,7 @@ export default function SetRow({
           type="number"
           inputMode="numeric"
           aria-label={`Set ${setNumber} reps`}
-          className="log-cell-input"
+          className={`log-cell-input${existing ? "" : " pending"}`}
           value={reps ?? ""}
           onChange={(e) => setReps(e.target.value === "" ? null : Number(e.target.value))}
           onBlur={() => save({ reps })}
@@ -141,7 +141,7 @@ export default function SetRow({
       <td>
         <select
           aria-label={`Set ${setNumber} RPE`}
-          className="log-cell-select"
+          className={`log-cell-select${existing ? "" : " pending"}`}
           value={rpe ?? ""}
           onChange={(e) => {
             const next = e.target.value === "" ? null : Number(e.target.value);

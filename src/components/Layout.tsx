@@ -26,7 +26,7 @@ function AppShell({ children }: { children: ReactNode }) {
   // single-day view is considered part of the same section as the main
   // training log, not a separate area. (Still don't know what links TO
   // `/day/:dayId` — see App.tsx's header comment.)
-  const isTrainingTabActive = location.pathname === "/" || location.pathname.startsWith("/day/");
+  const isTrainingTabActive = location.pathname === "/training" || location.pathname.startsWith("/day/");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -82,10 +82,17 @@ function AppShell({ children }: { children: ReactNode }) {
 
   if (profile?.role === "athlete") {
     return (
-      <div className="app-shell">
+      <div className="app-shell athlete-shell">
         <main className={`app-main app-main-with-tabbar${location.pathname === "/plan" ? " app-main-wide" : ""}`}>{children}</main>
         <nav className="bottom-tabbar">
-          <Link to="/" className={isTrainingTabActive ? "active" : undefined}>
+          <Link to="/" className={location.pathname === "/" ? "active" : undefined}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M12 7.5V12l3 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>Today</span>
+          </Link>
+          <Link to="/training" className={isTrainingTabActive ? "active" : undefined}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
               <path d="M4 9v6M7.5 6v12M11.5 11h1M16.5 6v12M20 9v6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

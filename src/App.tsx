@@ -9,6 +9,7 @@ import Dashboard from "./pages/coach/Dashboard";
 import AthleteDetail from "./pages/coach/AthleteDetail";
 import BlockBuilder from "./pages/coach/BlockBuilder";
 import Periodization from "./pages/coach/Periodization";
+import Today from "./pages/athlete/Today";
 import TrainingLog from "./pages/athlete/TrainingLog";
 import History from "./pages/athlete/History";
 import DayDetail from "./pages/DayDetail";
@@ -39,8 +40,14 @@ import DayDetail from "./pages/DayDetail";
 function Home() {
   const { profile } = useAuth();
   if (profile?.role === "coach") return <Dashboard />;
-  if (profile?.role === "athlete") return <TrainingLog />;
+  if (profile?.role === "athlete") return <Today />;
   return null;
+}
+
+function AthleteTraining() {
+  const { profile } = useAuth();
+  if (profile?.role !== "athlete") return <Navigate to="/" replace />;
+  return <TrainingLog />;
 }
 
 // Athlete's read-only view of the annual training plan their coach builds.
@@ -95,6 +102,14 @@ export default function App() {
             element={
               <Layout>
                 <Periodization />
+              </Layout>
+            }
+          />
+          <Route
+            path="/training"
+            element={
+              <Layout>
+                <AthleteTraining />
               </Layout>
             }
           />

@@ -23,7 +23,10 @@ import {
   allSetsLogged,
   setSummaryText,
   loggedRpeSummary,
+  topSetTarget,
 } from "../lib/sessionPlayerHelpers";
+import TargetIcon from "./TargetIcon";
+import LastTime from "./LastTime";
 import { supersetRuns } from "../lib/supersets";
 import SetRow from "./SetRow";
 import VelocitySection from "./VelocitySection";
@@ -83,6 +86,10 @@ interface SessionPlayerProps {
   // athlete picked this day themselves, rather than reopening the app).
   startOnPreview?: boolean;
   vbt?: SessionVbt | null;
+  // Open straight into the session (from "Start session" on Today).
+  startInSession?: boolean;
+  // For "last time" on each exercise.
+  athleteId?: string;
   ref?: Ref<SessionPlayerHandle>;
 }
 
@@ -107,6 +114,8 @@ export default function SessionPlayer({
   onViewChange,
   startOnPreview = false,
   vbt = null,
+  startInSession = false,
+  athleteId,
   ref,
 }: SessionPlayerProps) {
   const [stationIndex, setStationIndex] = useState(() => {
@@ -130,6 +139,7 @@ export default function SessionPlayer({
   // was picked by the athlete or nothing has been logged for it yet;
   // otherwise (app reopened mid-session) resumes the exercise.
   const [showPreview, setShowPreview] = useState(() => {
+    if (startInSession) return false;
     if (startOnPreview) return true;
     const idsInDay = new Set(exercises.map((e) => e.id));
     return !loggedSets.some(
@@ -141,6 +151,9 @@ export default function SessionPlayer({
   useEffect(() => {
     onViewChange?.(showPreview);
   }, [showPreview]);
+
+  // Velocity entry per exercise: open when tapped, or when there's some logged.
+  const [velocityOpen, setVelocityOpen] = useState<Record<string, boolean>>({});
 
   // Which exercise's history modal is currently open, if any.
   const [historyFor, setHistoryFor] = useState<{ id: string; name?: string } | null>(null);
@@ -324,6 +337,10 @@ export default function SessionPlayer({
   const vbtCheck = vbt?.checks.find((c) => c.exercise_id === exercise.id) ?? null;
   const loadOverride = top && vbtCheck?.decision === "used" && vbtCheck.suggested_load != null ? Number(vbtCheck.suggested_load) : null;
   const overrideFor = (setNumber: number) => (loadOverride != null && top!.setNumbers.includes(setNumber) ? loadOverride : null);
+  const target = topSetTarget(exercise, oneRms, loadOverride);
+  const vbtChange = loadOverride != null && top ? loadOverride - top.load : null;
+  const hasVelocity = existingForExercise.some((s) => s.velocity_fast != null || s.velocity_slow != null);
+  const showVelocity = velocityOpen[exercise.id] ?? hasVelocity;
 
   return (
     <Fragment key={exercise.id}>
@@ -337,34 +354,57 @@ export default function SessionPlayer({
           phone layout can drop the stripe when the card runs edge to edge. */}
       <div className="log-exercise-card" style={{ "--lift-color": color } as React.CSSProperties}>
         <div className="log-exercise-head">
-          {exercise.exercise_inventory ? (
-            <div className="log-avatar" style={{ background: `${color}29`, color, border: `1px solid ${color}66` }}>
-              {exercise.exercise_inventory.lift.slice(0, 2).toUpperCase()}
-            </div>
-          ) : (
-            <div className="log-avatar" style={{ background: "rgba(224, 184, 58, 0.16)", color: "var(--warn)", border: "1px solid var(--warn)" }}>
-              ⚠
-            </div>
-          )}
           <div
-            className="log-exercise-name"
-            style={exercise.exercise_inventory_id ? { cursor: "pointer" } : undefined}
-            onClick={
-              exercise.exercise_inventory_id
-                ? () => setHistoryFor({ id: exercise.exercise_inventory_id!, name: exercise.exercise_inventory?.exercise_name })
-                : undefined
+            className="log-avatar"
+            style={
+              exercise.exercise_inventory
+                ? { background: `${color}29`, color, border: `1px solid ${color}66` }
+                : { background: "rgba(224, 184, 58, 0.16)", color: "var(--warn)", border: "1px solid var(--warn)" }
             }
           >
-            {exercise.exercise_inventory?.exercise_name ?? "Not set yet — check with your coach"}
+            {exercise.exercise_inventory ? exercises.indexOf(exercise) + 1 : "⚠"}
           </div>
-          <div className={`log-head-check${isComplete ? " done" : ""}`} title={isComplete ? "All sets logged" : "Sets remaining"}>
-            {isComplete ? "✓" : ""}
+          <div className="log-exercise-titles">
+            <div className="log-exercise-name">{exercise.exercise_inventory?.exercise_name ?? "Not set yet — check with your coach"}</div>
+            {(topSetSummary || backdownNote) && (
+              <div className="log-exercise-meta">
+                {[topSetSummary, backdownNote ? `backdown ${backdownNote}` : ""].filter(Boolean).join(" · ")}
+              </div>
+            )}
           </div>
+          {isComplete && (
+            <div className="log-head-check done" title="All sets logged">
+              ✓
+            </div>
+          )}
+          {exercise.exercise_inventory_id && (
+            <button
+              type="button"
+              className="log-history-btn"
+              aria-label="Exercise history"
+              title="Exercise history"
+              onClick={() => setHistoryFor({ id: exercise.exercise_inventory_id!, name: exercise.exercise_inventory?.exercise_name })}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />
+              </svg>
+            </button>
+          )}
         </div>
-        {topSetSummary && (
-          <p className="muted" style={{ margin: "0 0 0.5rem", textAlign: "left" }}>
-            {topSetSummary}
-          </p>
+        {target && (
+          <div className="protocol-strip">
+            <TargetIcon />
+            <b>{target}</b>
+            {vbtChange != null && vbtChange !== 0 && (
+              <span className={`change-chip${vbtChange < 0 ? " down" : ""}`}>
+                {vbtChange > 0 ? "+" : ""}
+                {vbtChange}
+              </span>
+            )}
+            {athleteId && exercise.exercise_inventory_id && (
+              <LastTime athleteId={athleteId} inventoryId={exercise.exercise_inventory_id} exerciseId={exercise.id} />
+            )}
+          </div>
         )}
         {vbt && top && (
           <VbtCheckCard
@@ -377,63 +417,38 @@ export default function SessionPlayer({
             onSave={(patch) => vbt.onSave(exercise, patch)}
           />
         )}
-        {topTableRange.length > 0 && (
-          <table className="log-set-table">
-            <thead>
-              <tr>
-                <th>Sets</th>
-                <th>Weight</th>
-                <th>Reps</th>
-                <th>RPE</th>
-                <th>Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {topTableRange.map((setNumber) => (
-                <SetRow
-                  key={`${exercise.id}-${setNumber}-${overrideFor(setNumber) ?? ""}`}
-                  loadOverride={overrideFor(setNumber)}
-                  setNumber={setNumber}
-                  exercise={exercise}
-                  oneRms={oneRms}
-                  isBackdown={false}
-                  ascendingEntry={ascendingSets && setNumber <= ascendingSets.length ? ascendingSets[setNumber - 1] : null}
-                  existing={existingForExercise.find((s) => s.set_number === setNumber) ?? null}
-                  onSave={(patch) => onSaveSet(exercise.id, setNumber, patch)}
-                  onSetCompleted={() => {
-                    if (roundFinished(exercise, setNumber)) onSetCompleted?.();
-                  }}
-                  rpeChartLogs={rpeChartLogs}
-                />
-              ))}
-            </tbody>
-          </table>
-        )}
-        {backdownTableRange.length > 0 && (
-          <>
-            <div className="log-set-group-label">
-              <span className="log-set-group-dot backdown" />
-              Backdown{backdownNote ? ` · ${backdownNote}` : ""}
-            </div>
-            <table className="log-set-table">
-              <thead>
-                <tr>
-                  <th>Sets</th>
-                  <th>Weight</th>
-                  <th>Reps</th>
-                  <th>RPE</th>
-                  <th>Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {backdownTableRange.map((setNumber) => (
+        <table className="log-set-table">
+          <thead>
+            <tr>
+              <th>Set</th>
+              <th>Kg</th>
+              <th>Reps</th>
+              <th>RPE</th>
+              <th>
+                <span className="sr-only">Done</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...topTableRange, ...backdownTableRange].map((setNumber) => {
+              const isBackdown = backdownSetCount > 0 && setNumber > mainSetCount;
+              return (
+                <Fragment key={`${exercise.id}-${setNumber}-${overrideFor(setNumber) ?? ""}`}>
+                  {isBackdown && setNumber === mainSetCount + 1 && (
+                    <tr className="log-sub-row">
+                      <td colSpan={5}>
+                        <span className="log-set-group-dot backdown" />
+                        Backdown{backdownNote ? ` · ${backdownNote}` : ""}
+                      </td>
+                    </tr>
+                  )}
                   <SetRow
-                    key={`${exercise.id}-${setNumber}`}
+                    loadOverride={isBackdown ? null : overrideFor(setNumber)}
                     setNumber={setNumber}
                     exercise={exercise}
                     oneRms={oneRms}
                     isBackdown={setNumber > mainSetCount && setNumber <= totalSetCount}
-                    ascendingEntry={null}
+                    ascendingEntry={!isBackdown && ascendingSets && setNumber <= ascendingSets.length ? ascendingSets[setNumber - 1] : null}
                     existing={existingForExercise.find((s) => s.set_number === setNumber) ?? null}
                     onSave={(patch) => onSaveSet(exercise.id, setNumber, patch)}
                     onSetCompleted={() => {
@@ -441,30 +456,41 @@ export default function SessionPlayer({
                     }}
                     rpeChartLogs={rpeChartLogs}
                   />
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-        <div className="log-add-set-row">
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="log-pill-row">
+          <button
+            type="button"
+            className={`log-pill${showVelocity ? " active" : ""}`}
+            aria-expanded={showVelocity}
+            onClick={() => setVelocityOpen((prev) => ({ ...prev, [exercise.id]: !showVelocity }))}
+          >
+            Velocity
+          </button>
+          <span className="log-pill-spacer" />
+          <button type="button" className="log-pill" onClick={() => setExtraSetsByExercise((prev) => ({ ...prev, [exercise.id]: extraSets + 1 }))}>
+            + Set
+          </button>
           {extraSets > 0 && (
             <button
               type="button"
-              style={{ marginRight: "0.75rem" }}
+              className="log-pill"
               onClick={() => {
                 const setNumberToRemove = Math.max(totalSetCount, highestLoggedSetNumber, 1) + extraSets;
                 setExtraSetsByExercise((prev) => ({ ...prev, [exercise.id]: extraSets - 1 }));
                 onRemoveSet(exercise.id, setNumberToRemove);
               }}
             >
-              − Remove set
+              − Set
             </button>
           )}
-          <button type="button" onClick={() => setExtraSetsByExercise((prev) => ({ ...prev, [exercise.id]: extraSets + 1 }))}>
-            + Add set
-          </button>
         </div>
-        <VelocitySection key={`velocity-${exercise.id}`} exerciseId={exercise.id} setNumbers={allSetNumbers} loggedSets={loggedSets} onSaveSet={onSaveSet} />
+        {showVelocity && (
+          <VelocitySection key={`velocity-${exercise.id}`} exerciseId={exercise.id} setNumbers={allSetNumbers} loggedSets={loggedSets} onSaveSet={onSaveSet} />
+        )}
         <textarea
           key={exercise.id}
           className="log-notes"

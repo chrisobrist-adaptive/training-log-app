@@ -157,3 +157,36 @@ export function loggedSetsForExercise(exercise: Exercise, loggedSets: LoggedSet[
     )
     .sort((a, b) => a.set_number - b.set_number);
 }
+
+// The headline target for an exercise, e.g. "175 kg × 3 @ 8" (the heaviest
+// set for ascending sets), or "3 × 10 @ 8" when there's no load to resolve.
+// loadOverride: the top-set load the athlete took from the VBT check.
+export function topSetTarget(exercise: Exercise, oneRm: OneRms, loadOverride: number | null = null): string | null {
+  const ascending = exercise.ascending_sets && exercise.ascending_sets.length > 0 ? exercise.ascending_sets : null;
+  let load: number | null;
+  let reps: string | number | null;
+  let rpe: number | null;
+  if (ascending) {
+    let best = ascending[ascending.length - 1];
+    let bestLoad = -1;
+    for (const entry of ascending) {
+      const w = ascendingWeight(exercise, entry, oneRm);
+      if (w != null && w >= bestLoad) {
+        bestLoad = w;
+        best = entry;
+      }
+    }
+    load = bestLoad >= 0 ? bestLoad : null;
+    reps = best.reps ?? null;
+    rpe = best.rpe ?? exercise.prescribed_rpe;
+  } else {
+    load = prescribedWeight(exercise, oneRm);
+    reps = exercise.prescribed_reps || null;
+    rpe = exercise.prescribed_rpe;
+  }
+  if (loadOverride != null) load = loadOverride;
+  const sets = ascending ? null : exercise.prescribed_sets;
+  const main = load != null && load > 0 ? `${load} kg × ${reps ?? "—"}` : reps != null ? `${sets ?? 1} × ${reps}` : null;
+  if (!main) return null;
+  return rpe != null ? `${main} @ ${rpe}` : main;
+}

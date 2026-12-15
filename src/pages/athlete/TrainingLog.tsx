@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
 import { fetchRpeChartLogs, loadOneRmsForWeeks } from "../../lib/queries";
@@ -40,6 +40,11 @@ import type { Block, Week, TrainingDay, Exercise, LoggedSet, VbtCheck } from "..
 export default function TrainingLog() {
   const { profile } = useAuth();
   const navigate = useNavigate();
+  // "Start session" on the Today page: open that block and day, straight
+  // into the session. Used once, on the first load.
+  const location = useLocation();
+  const navTarget = useRef(location.state as { blockId: string; dayId: string; openSession?: boolean } | null);
+  const [openSession, setOpenSession] = useState(false);
 
   const [blocks, setBlocks] = useState<Block[]>([]);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
@@ -235,6 +240,7 @@ export default function TrainingLog() {
     const pos = calendarPosition(loadedBlocks, weekCountByBlock);
     setActiveBlockId((current) => {
       if (current && loadedBlocks.some((b) => b.id === current)) return current;
+      if (navTarget.current && loadedBlocks.some((b) => b.id === navTarget.current!.blockId)) return navTarget.current.blockId;
       if (pos?.state === "current") return pos.block.id;
       const persisted = profile ? readPersisted(activeBlockKey(profile.id)) : null;
       if (persisted && loadedBlocks.some((b) => b.id === persisted)) return persisted;
@@ -265,7 +271,12 @@ export default function TrainingLog() {
     }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    let slot = calendarSlots.find((s) => s.date.getTime() === today.getTime());
+    const target = navTarget.current;
+    navTarget.current = null;
+    let slot = target && target.blockId === activeBlockId ? calendarSlots.find((s) => s.day?.id === target.dayId) : undefined;
+    if (slot && target?.openSession) setOpenSession(true);
+    if (slot && slot.date.getTime() !== today.getTime()) followingToday.current = false;
+    else if (!slot) slot = calendarSlots.find((s) => s.date.getTime() === today.getTime());
     if (!slot) {
       // Block hasn't started yet, or has already run past its last week —
       // clamp to the nearest edge rather than showing nothing.
@@ -274,7 +285,7 @@ export default function TrainingLog() {
     setActiveWeekId(slot.weekId);
     setSelectedDayId(slot.day ? slot.day.id : null);
     setSelectedDate(slot.date);
-    followingToday.current = true;
+    if (!target) followingToday.current = true;
   }, [activeBlockId, calendarSlots]);
 
   // Fixed 2026-10-06 (dist-v11): the effect above only computes "today"
@@ -523,6 +534,7 @@ export default function TrainingLog() {
           // later snapping back to today and undoing this choice.
           followingToday.current = false;
           setDayPicked(true);
+          setOpenSession(false);
           setActiveWeekId(slot.weekId);
           setSelectedDayId(slot.day ? slot.day.id : null);
           setSelectedDate(slot.date);
@@ -607,6 +619,7 @@ export default function TrainingLog() {
                   completedBlockIds={completedBlockIds}
                   onSelect={(blockId) => {
                     setDayPicked(true);
+                    setOpenSession(false);
                     setActiveBlockId(blockId);
                   }}
                 />
@@ -685,7 +698,9 @@ export default function TrainingLog() {
         <div style={{ marginBottom: "1.25rem" }} key={selectedDay.id}>
           <SessionPlayer
             ref={sessionPlayerRef}
-            startOnPreview={dayPicked}
+            startOnPreview={dayPicked && !openSession}
+            startInSession={openSession}
+            athleteId={profile?.id}
             onViewChange={(preview) => setExerciseOpen(!preview)}
             week={activeWeek}
             day={selectedDay}
