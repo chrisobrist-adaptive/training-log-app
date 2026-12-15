@@ -18,7 +18,6 @@ import type { RpeChartLog } from "../lib/rpeChart";
 import { liftColors } from "../lib/liftColors";
 import type { OneRms } from "../lib/exerciseDefaults";
 import {
-  prescribedSummary,
   backdownSummary,
   allSetsLogged,
   setSummaryText,
@@ -316,7 +315,6 @@ export default function SessionPlayer({
   const ascendingSets = exercise.ascending_sets && exercise.ascending_sets.length > 0 ? exercise.ascending_sets : null;
   const mainSetCount = ascendingSets ? ascendingSets.length : exercise.prescribed_sets ?? 1;
   const backdownSetCount = exercise.backdown_sets ?? 0;
-  const topSetSummary = prescribedSummary(exercise);
   const color = exercise.exercise_inventory ? liftColors[exercise.exercise_inventory.lift] : "#9a9a9e";
   const totalSetCount = mainSetCount + backdownSetCount;
   const allSetNumbers = Array.from(
@@ -366,11 +364,6 @@ export default function SessionPlayer({
           </div>
           <div className="log-exercise-titles">
             <div className="log-exercise-name">{exercise.exercise_inventory?.exercise_name ?? "Not set yet — check with your coach"}</div>
-            {(topSetSummary || backdownNote) && (
-              <div className="log-exercise-meta">
-                {[topSetSummary, backdownNote ? `backdown ${backdownNote}` : ""].filter(Boolean).join(" · ")}
-              </div>
-            )}
           </div>
           {isComplete && (
             <div className="log-head-check done" title="All sets logged">
