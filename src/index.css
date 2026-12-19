@@ -216,3 +216,49 @@
 .athlete-shell .log-exercise-name{font-size:1.3rem}
 .athlete-shell .protocol-strip{margin-top:.6rem}
 .protocol-last{flex-basis:100%}
+
+/* ===== Coach app: same style as the athlete app, plain background ===== */
+.coach-shell{--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--glass:linear-gradient(180deg,#ffffff0d,#ffffff05);--glass-border:#ffffff14;--well:#00000059;--grad:linear-gradient(90deg,#f7a13c,#f5821f 45%,#ef5a2f);min-height:100vh;background:#121213}
+.coach-shell .topbar{background:#17171899;border-color:var(--glass-border)}
+.coach-shell .athlete-sidebar{background:#ffffff06;border-color:var(--glass-border)}
+.coach-shell .athlete-sidebar-back{border-color:var(--glass-border)}
+.coach-shell .athlete-sidebar-item{border-radius:14px;padding:.7rem .8rem}
+.coach-shell .athlete-sidebar-item.active{background:#5a2a12;color:#fff}
+.coach-shell .page-header h1{font-weight:900;letter-spacing:.01em}
+.coach-shell .page-subtitle,.coach-shell .section h2,.coach-shell .chart-card h3{font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;color:#cfcfd2}
+.coach-shell .page-subtitle{font-size:.78rem}
+.coach-shell .section h2,.coach-shell .chart-card h3{font-size:.8rem;font-weight:600}
+.coach-shell .section,.coach-shell .chart-card,.coach-shell .weeks-out-hero{background:var(--glass);border:1px solid var(--glass-border);border-radius:22px;padding-left:1.4rem;padding-right:1.4rem}
+.coach-shell .block-card,.coach-shell .day-block{background:#ffffff08;border:1px solid var(--glass-border);border-radius:18px}
+.coach-shell .secondary-button,.coach-shell .switcher-trigger,.coach-shell .lift-tabs button,.coach-shell .week-tabs button:not(.week-nav-arrow){background:#ffffff0d;border:1px solid var(--glass-border);border-radius:999px;color:var(--text);text-decoration:none}
+.coach-shell .secondary-button{padding:.5rem 1rem}
+.coach-shell .danger-button{background:#ff6b5e14;border:1px solid #ff6b5e4d;border-radius:999px;padding:.48rem .95rem}
+.coach-shell .secondary-button.vbt-toggle.on{background:#3ecf7e1f;border-color:#3ecf7e59;color:var(--good)}
+.coach-shell .lift-tabs button.active,.coach-shell .week-tabs button.active{background:var(--grad);border-color:transparent;color:#fff;font-weight:700}
+.coach-shell .primary-button,.coach-shell button[type=submit]{background:var(--grad);border:none;color:#fff;border-radius:14px;padding:.75rem 1.2rem;font-size:.78rem;font-weight:900;font-stretch:125%;letter-spacing:.1em;text-transform:uppercase}
+.coach-shell input:not([type=checkbox]),.coach-shell select,.coach-shell textarea{background:var(--well);border:1px solid transparent;border-radius:11px}
+.coach-shell .section input:not([type=checkbox]),.coach-shell .section select{font-weight:600}
+.coach-shell th{font-family:var(--mono);letter-spacing:.12em;font-weight:500;font-size:.68rem}
+.coach-shell th,.coach-shell td{border-color:#ffffff12}
+.coach-shell .athlete-list-item{border-color:#ffffff12;padding:1rem 0;font-weight:700}
+.coach-shell .athlete-list-item .muted{font-weight:400}
+.coach-shell .badge{padding:.28rem .7rem}
+.coach-shell .exercise-row .toolbar button{border-radius:10px;padding:.38rem .58rem}
+.coach-shell .periodization-table .pt-row-label,.coach-shell .rpe-chart-table .rpe-chart-rowhead{background:#1b1b1c}
+.coach-shell .periodization-table th,.coach-shell .periodization-table td{letter-spacing:0}
+.coach-shell .periodization-table th{font-family:inherit;font-size:.75rem}
+.coach-shell .muscle-radar-panel{background:#ffffff08;border-color:var(--glass-border);border-radius:18px}
+.coach-shell .exercise-row>.secondary-button,.coach-shell .exercise-row>:first-child .secondary-button,.coach-shell .exercise-row>:first-child button{border-radius:11px}
+.coach-shell .card{background:#1b1b1d;border:1px solid var(--glass-border);border-radius:22px}
+.coach-shell .switcher-panel,.coach-shell .account-menu-panel{border-radius:18px}
+.coach-shell .switcher-item{border-radius:11px}
+.coach-shell .set-type-menu-list{background:#1b1b1d;border-color:var(--glass-border);border-radius:14px}
+.coach-shell .metric-tile{background:#ffffff08;border-color:var(--glass-border);border-radius:16px;padding:.9rem 1.1rem}
+.coach-shell .competition-table thead th{background:#1b1b1c}
+.coach-shell input:not([type=checkbox]):focus,.coach-shell select:focus,.coach-shell textarea:focus{border-color:var(--accent-border);outline:none}
+.coach-shell .secondary-button:hover:not(:disabled),.coach-shell .switcher-trigger:hover{border-color:var(--accent-border);color:var(--accent)}
+.coach-shell .danger-button:hover:not(:disabled){background:#ff6b5e29}
+.coach-shell .primary-button:hover,.coach-shell button[type=submit]:hover{filter:brightness(1.08)}
+.coach-shell input::placeholder{font-weight:400}
+@media (max-width:700px){.coach-shell .block-card{flex-wrap:wrap}.coach-shell .block-card-main{flex-basis:100%}}
+@media (max-width:700px){.coach-shell .lift-tabs{flex-wrap:wrap}}

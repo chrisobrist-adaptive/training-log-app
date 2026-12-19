@@ -132,7 +132,7 @@ function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell coach-shell">
       <header className="topbar">
         <Link to="/" className="brand">
           <img src="/logo.png" alt="Adaptive Performance" />
