@@ -26,6 +26,8 @@ import {
 } from "../lib/sessionPlayerHelpers";
 import TargetIcon from "./TargetIcon";
 import LastTime from "./LastTime";
+import PrBadge from "./PrBadge";
+import { fetchExercisePast, findPrs, type PastSet } from "../lib/personalRecords";
 import { supersetRuns } from "../lib/supersets";
 import SetRow from "./SetRow";
 import VelocitySection from "./VelocitySection";
@@ -151,9 +153,6 @@ export default function SessionPlayer({
     onViewChange?.(showPreview);
   }, [showPreview]);
 
-  // Velocity entry per exercise: open when tapped, or when there's some logged.
-  const [velocityOpen, setVelocityOpen] = useState<Record<string, boolean>>({});
-
   // Which exercise's history modal is currently open, if any.
   const [historyFor, setHistoryFor] = useState<{ id: string; name?: string } | null>(null);
 
@@ -182,6 +181,24 @@ export default function SessionPlayer({
   const exercise = exercises[clampedIndex];
   // Each station is one exercise, or all the exercises of a superset.
   const stations = supersetRuns(exercises);
+
+  // Earlier sets of the open exercise(s), for "last" and PRs.
+  const [pastByExercise, setPastByExercise] = useState<Record<string, PastSet[]>>({});
+  const openExercises = showPreview || !exercise ? [] : (stations.find((st) => st.includes(exercise)) ?? []);
+  const openKey = openExercises.map((e) => `${e.id}:${e.exercise_inventory_id}`).join("|");
+  useEffect(() => {
+    if (!athleteId) return;
+    let cancelled = false;
+    for (const e of openExercises) {
+      if (!e.exercise_inventory_id) continue;
+      fetchExercisePast(athleteId, e.exercise_inventory_id, e.id).then((past) => {
+        if (!cancelled && past) setPastByExercise((prev) => ({ ...prev, [e.id]: past }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [athleteId, openKey]);
 
   // Week/day and the rest timer live in the Training page header now; this
   // only keeps the optional back button.
@@ -337,8 +354,8 @@ export default function SessionPlayer({
   const overrideFor = (setNumber: number) => (loadOverride != null && top!.setNumbers.includes(setNumber) ? loadOverride : null);
   const target = topSetTarget(exercise, oneRms, loadOverride);
   const vbtChange = loadOverride != null && top ? loadOverride - top.load : null;
-  const hasVelocity = existingForExercise.some((s) => s.velocity_fast != null || s.velocity_slow != null);
-  const showVelocity = velocityOpen[exercise.id] ?? hasVelocity;
+  const past = pastByExercise[exercise.id];
+  const prs = past ? findPrs(existingForExercise, past) : null;
 
   return (
     <Fragment key={exercise.id}>
@@ -394,9 +411,7 @@ export default function SessionPlayer({
                 {vbtChange}
               </span>
             )}
-            {athleteId && exercise.exercise_inventory_id && (
-              <LastTime athleteId={athleteId} inventoryId={exercise.exercise_inventory_id} exerciseId={exercise.id} />
-            )}
+            <LastTime past={past} />
           </div>
         )}
         {vbt && top && (
@@ -449,20 +464,13 @@ export default function SessionPlayer({
                     }}
                     rpeChartLogs={rpeChartLogs}
                   />
+                  {prs?.has(setNumber) && <PrBadge kinds={prs.get(setNumber)!} />}
                 </Fragment>
               );
             })}
           </tbody>
         </table>
         <div className="log-pill-row">
-          <button
-            type="button"
-            className={`log-pill${showVelocity ? " active" : ""}`}
-            aria-expanded={showVelocity}
-            onClick={() => setVelocityOpen((prev) => ({ ...prev, [exercise.id]: !showVelocity }))}
-          >
-            Velocity
-          </button>
           <span className="log-pill-spacer" />
           <button type="button" className="log-pill" onClick={() => setExtraSetsByExercise((prev) => ({ ...prev, [exercise.id]: extraSets + 1 }))}>
             + Set
@@ -481,7 +489,8 @@ export default function SessionPlayer({
             </button>
           )}
         </div>
-        {showVelocity && (
+        {/* Velocity goes with VBT: always there when it's on, not at all when off. */}
+        {vbt && (
           <VelocitySection key={`velocity-${exercise.id}`} exerciseId={exercise.id} setNumbers={allSetNumbers} loggedSets={loggedSets} onSaveSet={onSaveSet} />
         )}
         <textarea

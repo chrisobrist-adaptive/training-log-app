@@ -198,3 +198,10 @@
 .athlete-shell .modal-backdrop{z-index:30;background:#000000bf;padding:calc(1rem + env(safe-area-inset-top)) .7rem calc(1rem + env(safe-area-inset-bottom))}
 .athlete-shell .modal-backdrop>.card,.athlete-shell .switcher-panel,.athlete-shell .account-menu-panel{background:#1b1b1d}
 .athlete-shell .modal-backdrop>.card{max-height:100%!important;width:100%}
+
+/* PR badge under a set */
+.athlete-shell table.log-set-table tr.pr-row td{padding:0 .2rem .15rem!important;width:auto}
+.pr-badges{display:flex;justify-content:flex-end;gap:.4rem}
+.pr-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .65rem;border-radius:999px;background:#f3c14b24;border:1px solid #f3c14b73;color:#f7cf6b;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;animation:pr-pop .4s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pr-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pr-badge{animation:none}}

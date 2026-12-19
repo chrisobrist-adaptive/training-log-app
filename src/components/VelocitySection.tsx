@@ -2,8 +2,7 @@ import type { LoggedSet } from "../lib/types";
 
 // Optional bar-speed entry for one exercise in the athlete's log: the
 // fastest and slowest rep of each set, in m/s (stored on logged_sets as
-// velocity_fast / velocity_slow). Always shown open, with a plain heading,
-// so it's obvious where velocity goes.
+// velocity_fast / velocity_slow). Shown for athletes with VBT switched on.
 
 function parseVelocity(raw: string): number | null | undefined {
   const text = raw.trim().replace(",", ".");
