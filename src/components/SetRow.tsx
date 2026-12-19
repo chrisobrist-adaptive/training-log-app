@@ -75,6 +75,21 @@ export default function SetRow({
     if (!logged && defaultReps != null) setReps((r) => r ?? defaultReps);
   }, [logged, defaultReps]);
 
+  // Saved values that arrive or change after this row first rendered (a
+  // reload of the week's data) always win over what the row started with.
+  useEffect(() => {
+    if (existing?.weight != null) setWeight(existing.weight);
+  }, [existing?.weight]);
+  useEffect(() => {
+    if (existing?.reps != null) setReps(existing.reps);
+  }, [existing?.reps]);
+  useEffect(() => {
+    if (existing?.rpe != null) setRpe(existing.rpe);
+  }, [existing?.rpe]);
+  useEffect(() => {
+    if (existing?.status != null) setStatus(existing.status as SetStatus);
+  }, [existing?.status]);
+
   const display = statusDisplay(status, rpe);
 
   const lift = exercise.exercise_inventory?.lift;

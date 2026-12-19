@@ -192,3 +192,9 @@
 .athlete-shell .bottom-tabbar a,.athlete-shell .bottom-tabbar button{border-radius:20px;margin:0 .1rem;padding:.5rem 0}
 .athlete-shell .app-main-with-tabbar{padding-bottom:calc(1.5rem + 80px + env(safe-area-inset-bottom))}
 @media (width>=700px){.athlete-shell .bottom-tabbar{max-width:560px;margin:0 auto}}
+
+/* Anything that opens on top of the page is solid, not see-through, and
+   pop-ups sit above the tab bar. */
+.athlete-shell .modal-backdrop{z-index:30;background:#000000bf;padding:calc(1rem + env(safe-area-inset-top)) .7rem calc(1rem + env(safe-area-inset-bottom))}
+.athlete-shell .modal-backdrop>.card,.athlete-shell .switcher-panel,.athlete-shell .account-menu-panel{background:#1b1b1d}
+.athlete-shell .modal-backdrop>.card{max-height:100%!important;width:100%}

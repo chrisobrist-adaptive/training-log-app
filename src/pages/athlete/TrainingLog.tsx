@@ -407,56 +407,66 @@ export default function TrainingLog() {
   const sessionVbt: SessionVbt | null =
     vbtEnabled && profile ? { athleteId: profile.id, block: activeBlock, checks: vbtChecks, onSave: saveVbt } : null;
 
+  // The week whose days, exercises and logged sets are in state. The session
+  // is only shown once these match the active week: set rows read their
+  // saved values when they first appear, so showing them before the logged
+  // sets arrive left RPE and ticks blank (and a later edit saved the blank
+  // over the real value).
+  const [loadedWeekId, setLoadedWeekId] = useState<string | null>(null);
+  const weekRequest = useRef(0);
+
   const loadActiveWeekData = async () => {
     if (!activeWeekId) return;
+    const weekId = activeWeekId;
+    const request = ++weekRequest.current;
+    const stale = () => request !== weekRequest.current;
     const { data: dayRows, error: dayErr } = await supabase
       .from("training_days")
       .select("*")
-      .eq("week_id", activeWeekId)
+      .eq("week_id", weekId)
       .order("order_index");
+    if (stale()) return;
     if (dayErr) {
       setError(true);
       return;
     }
-    setError(false);
     const days = (dayRows ?? []) as TrainingDay[];
+    let loadedExercises: Exercise[] = [];
+    let sets: LoggedSet[] = [];
+    let checks: VbtCheck[] = [];
+    if (days.length > 0) {
+      const { data: exerciseRows, error: exErr } = await supabase
+        .from("exercises")
+        .select("*, exercise_inventory(*)")
+        .in("training_day_id", days.map((d) => d.id))
+        .order("order_index");
+      if (stale()) return;
+      if (exErr) {
+        setError(true);
+        return;
+      }
+      loadedExercises = (exerciseRows ?? []) as Exercise[];
+    }
+    if (loadedExercises.length > 0) {
+      const ids = loadedExercises.map((e) => e.id);
+      const [setsRes, checksRes] = await Promise.all([
+        supabase.from("logged_sets").select("*").in("exercise_id", ids),
+        vbtEnabled ? supabase.from("vbt_checks").select("*").in("exercise_id", ids) : null,
+      ]);
+      if (stale()) return;
+      if (setsRes.error) {
+        setError(true);
+        return;
+      }
+      sets = (setsRes.data ?? []) as LoggedSet[];
+      checks = (checksRes?.data ?? []) as unknown as VbtCheck[];
+    }
+    setError(false);
     setWeekTrainingDays(days);
-    if (days.length === 0) {
-      setExercises([]);
-      setLoggedSets([]);
-      return;
-    }
-    const { data: exerciseRows, error: exErr } = await supabase
-      .from("exercises")
-      .select("*, exercise_inventory(*)")
-      .in("training_day_id", days.map((d) => d.id))
-      .order("order_index");
-    if (exErr) {
-      setError(true);
-      return;
-    }
-    const loadedExercises = (exerciseRows ?? []) as Exercise[];
     setExercises(loadedExercises);
-    if (loadedExercises.length === 0) {
-      setLoggedSets([]);
-      return;
-    }
-    const { data: setRows, error: setErr } = await supabase
-      .from("logged_sets")
-      .select("*")
-      .in("exercise_id", loadedExercises.map((e) => e.id));
-    if (setErr) {
-      setError(true);
-      return;
-    }
-    setLoggedSets((setRows ?? []) as LoggedSet[]);
-    if (vbtEnabled) {
-      const { data: checkRows } = await supabase
-        .from("vbt_checks")
-        .select("*")
-        .in("exercise_id", loadedExercises.map((e) => e.id));
-      setVbtChecks((checkRows ?? []) as unknown as VbtCheck[]);
-    }
+    setLoggedSets(sets);
+    setVbtChecks(checks);
+    setLoadedWeekId(weekId);
   };
 
   useEffect(() => {
@@ -694,7 +704,9 @@ export default function TrainingLog() {
         </div>
       )}
 
-      {selectedDay && activeWeek && (
+      {activeWeek && !error && loadedWeekId !== activeWeek.id && <p className="muted">Loading…</p>}
+
+      {selectedDay && activeWeek && loadedWeekId === activeWeek.id && (
         <div style={{ marginBottom: "1.25rem" }} key={selectedDay.id}>
           <SessionPlayer
             ref={sessionPlayerRef}
@@ -721,7 +733,7 @@ export default function TrainingLog() {
         </div>
       )}
 
-      {!selectedDay && activeWeek && calendarEl && (
+      {!selectedDay && activeWeek && loadedWeekId === activeWeek.id && calendarEl && (
         <div style={{ marginBottom: "1.25rem" }}>
           <p className="muted" style={{ textAlign: "center", padding: "1.4rem 1rem", border: "1px dashed var(--border)", borderRadius: "14px" }}>
             Rest day — nothing programmed.
