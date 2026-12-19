@@ -347,7 +347,6 @@ export default function SessionPlayer({
   const topTableRange = backdownSetCount > 0 ? mainRange : [...mainRange, ...overflowRange];
   const backdownTableRange = backdownSetCount > 0 ? [...backdownRange, ...overflowRange] : [];
   const backdownNote = backdownSummary(exercise);
-  const isComplete = allSetsLogged(exercise, loggedSets);
   const top = vbt ? topSets(exercise, oneRms) : null;
   const vbtCheck = vbt?.checks.find((c) => c.exercise_id === exercise.id) ?? null;
   const loadOverride = top && vbtCheck?.decision === "used" && vbtCheck.suggested_load != null ? Number(vbtCheck.suggested_load) : null;
@@ -369,24 +368,9 @@ export default function SessionPlayer({
           phone layout can drop the stripe when the card runs edge to edge. */}
       <div className="log-exercise-card" style={{ "--lift-color": color } as React.CSSProperties}>
         <div className="log-exercise-head">
-          <div
-            className="log-avatar"
-            style={
-              exercise.exercise_inventory
-                ? { background: `${color}29`, color, border: `1px solid ${color}66` }
-                : { background: "rgba(224, 184, 58, 0.16)", color: "var(--warn)", border: "1px solid var(--warn)" }
-            }
-          >
-            {exercise.exercise_inventory ? exercises.indexOf(exercise) + 1 : "⚠"}
-          </div>
           <div className="log-exercise-titles">
             <div className="log-exercise-name">{exercise.exercise_inventory?.exercise_name ?? "Not set yet — check with your coach"}</div>
           </div>
-          {isComplete && (
-            <div className="log-head-check done" title="All sets logged">
-              ✓
-            </div>
-          )}
           {exercise.exercise_inventory_id && (
             <button
               type="button"

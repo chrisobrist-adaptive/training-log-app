@@ -205,3 +205,14 @@
 .pr-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .65rem;border-radius:999px;background:#f3c14b24;border:1px solid #f3c14b73;color:#f7cf6b;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;animation:pr-pop .4s cubic-bezier(.3,1.6,.5,1) both}
 @keyframes pr-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.pr-badge{animation:none}}
+
+/* Exercise open: slim top bar, name and target straight into the card */
+.log-top-bar{display:flex;align-items:center;gap:.75rem;margin:0 .2rem .85rem}
+.log-top-bar>button:first-child{background:var(--surface-2);border:1px solid var(--border);color:var(--text);border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
+.log-top-bar .header-icon-btn{flex-shrink:0;width:2.9rem;height:2.9rem}
+.log-top-label{flex:1;min-width:0;text-align:center;font-family:var(--mono);text-transform:uppercase;letter-spacing:.14em;font-size:.78rem;color:#cfcfd2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.athlete-shell .log-top-bar~div .log-exercise-card{margin-top:0}
+.athlete-shell .log-top-bar~div .log-exercise-card~.log-exercise-card,.athlete-shell .log-top-bar~div .cue-card+.log-exercise-card{margin-top:1rem}
+.athlete-shell .log-exercise-name{font-size:1.3rem}
+.athlete-shell .protocol-strip{margin-top:.6rem}
+.protocol-last{flex-basis:100%}

@@ -600,28 +600,40 @@ export default function TrainingLog() {
           Chris - the calendar strip below now covers all week navigation,
           via its ‹ › arrows (see CalendarStrip's goToWeek) as well as
           tapping any day directly. Only the block switcher remains. */}
-      {/* Grey top panel (title, timer/block buttons, calendar) — full-bleed
-          on phones, up under the status bar, MacroFactor-style — so it reads
-          as its own segment above the session. */}
-      <div className="training-top-panel">
-        <div className="page-header" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
-          <div style={{ minWidth: 0 }}>
-            {exerciseOpen && selectedDay ? (
-              <button type="button" className="log-calendar-back" onClick={() => {
-                sessionPlayerRef.current?.showPreview();
-                window.scrollTo(0, 0);
-              }}>
-                <span aria-hidden="true">‹</span> Calendar
-              </button>
-            ) : (
+      {/* With an exercise open: one slim bar (back to the session, week/day,
+          rest timer). Otherwise the top panel with title, block switcher and
+          calendar. The block can't be switched mid-set. */}
+      {exerciseOpen && selectedDay ? (
+        <div className="log-top-bar">
+          <button
+            type="button"
+            className="header-icon-btn"
+            aria-label="Back to session"
+            title="Back to session"
+            onClick={() => {
+              sessionPlayerRef.current?.showPreview();
+              window.scrollTo(0, 0);
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          <div className="log-top-label">
+            {/* Just "Day 2" from a label like "Day 2 · Squat / Bench". */}
+            {activeWeek ? `Week ${activeWeek.week_number} · ` : ""}
+            {selectedDay.day_label.split(" · ")[0]}
+          </div>
+          {/* A running rest is kept in localStorage, so it carries on if they
+              pop back to the preview. */}
+          <RestTimer key={selectedDay.id} ref={restTimerRef} dayId={selectedDay.id} />
+        </div>
+      ) : (
+        <div className="training-top-panel">
+          <div className="page-header" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
+            <div style={{ minWidth: 0 }}>
               <h1>Training</h1>
-            )}
-            {/* The block name is the block switcher, except while an exercise
-                is open, so blocks can't be switched by accident mid-set. */}
-            <div className="page-subtitle">
-              {exerciseOpen && selectedDay ? (
-                activeBlock.name
-              ) : (
+              <div className="page-subtitle">
                 <BlockSwitcher
                   variant="text"
                   blocks={blocks}
@@ -633,20 +645,13 @@ export default function TrainingLog() {
                     setActiveBlockId(blockId);
                   }}
                 />
-              )}
-              {selectedDay && activeWeek ? ` · Week ${activeWeek.week_number} · ${selectedDay.day_label}` : ""}
+                {selectedDay && activeWeek ? ` · Week ${activeWeek.week_number} · ${selectedDay.day_label}` : ""}
+              </div>
             </div>
           </div>
-          {/* Only while an exercise is open — a running rest is kept in
-              localStorage, so it carries on if they pop back to the preview. */}
-          {exerciseOpen && selectedDay && (
-            <div className="header-actions">
-              <RestTimer key={selectedDay.id} ref={restTimerRef} dayId={selectedDay.id} />
-            </div>
-          )}
+          {activeWeek && calendarEl}
         </div>
-        {activeWeek && !(exerciseOpen && selectedDay) && calendarEl}
-      </div>
+      )}
       {error && (
         <p className="muted" style={{ marginBottom: "0.75rem" }}>
           Couldn't refresh just now — showing what was last loaded.{" "}
