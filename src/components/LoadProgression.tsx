@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Exercise } from "../lib/types";
 import { roundToPlate, suggestFromChart, type ChartLift, type ChartMode, type RpeChartLog } from "../lib/rpeChart";
-import { LOAD_STEPS, loadPatch, loadsBackFrom, readLane, rpeAt, type LoadLane } from "../lib/weeklyProgression";
+import { LOAD_STEPS, loadPatch, loadsBackFrom, readLane, rpeAt, writtenPct, type LoadLane } from "../lib/weeklyProgression";
 import type { ProgressionWeek } from "./WeeklyProgression";
 
 // One set of loads across the weeks: the top (or straight) sets, or the
@@ -43,7 +43,7 @@ export default function LoadProgression({
     if (kgs.every((k) => k != null) && kgs.some((k) => k !== kgs[0])) {
       const even = kgs[1]! - kgs[0]!;
       const steady = LOAD_STEPS.includes(even) && kgs.every((k, i) => i === 0 || k! - kgs[i - 1]! === even);
-      return { loads: kgs, jump: steady ? even : null, pct: null, rpe };
+      return { loads: kgs, jump: steady ? even : null, pct: writtenPct(allWeeks[n - 1].exercise, lane), rpe };
     }
     const w0 = now[0];
     const start = w0.kg ?? suggestFromChart(logs ?? [], lift, mode, w0.scheme?.reps, w0.rpe, allWeeks[0].max)?.weight ?? null;
@@ -84,7 +84,7 @@ export default function LoadProgression({
       if (lane.jump === 0) continue;
       const jump = lane.jump ?? usual;
       const finish = lane.loads[count - 1] ?? written(key)[n - 1].kg;
-      set({ ...lane, loads: finish == null ? blank() : loadsBackFrom(finish, jump, n), jump, rpe: blank() });
+      set({ loads: finish == null ? blank() : loadsBackFrom(finish, jump, n), jump, pct: finish === lane.loads[count - 1] ? lane.pct : null, rpe: blank() });
     }
     setCount(n);
   };

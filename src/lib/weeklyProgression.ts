@@ -34,9 +34,10 @@ export function rpeAt(logs: RpeChartLog[], lift: ChartLift, mode: ChartMode, rep
   return best;
 }
 
-// Load per week: `add` kg spread evenly from the first week to the last, in
-// 2.5 kg jumps.
-export function weekLoads(start: number, add: number, weeks: number): number[] {
+// Load per week, worked back from the finishing load: `add` kg in total,
+// spread evenly from the first week to the last in 2.5 kg jumps.
+export function weekLoads(finish: number, add: number, weeks: number): number[] {
+  const start = Math.max(0, finish - add);
   return Array.from({ length: weeks }, (_, i) => start + (weeks > 1 ? roundToPlate((add * i) / (weeks - 1)) : 0));
 }
 
@@ -136,9 +137,19 @@ export function readWeek(ex: Exercise, max: number | null): { scheme: Scheme | n
 
 // The fields to save for one week. Loads are written the way the opening
 // week writes them (% of training max, or fixed kg). Ascending sets work up
-// to the week's load with the opening week's jumps, 0.5 RPE apart.
-export function weekPatch(opening: Exercise, openingMax: number | null, scheme: Scheme, kg: number, rpe: number, max: number): Partial<Exercise> {
-  const pctOf = (load: number) => Math.round((load / max) * 1000) / 10;
+// to the week's load with the opening week's jumps, 0.5 RPE apart. `pct` is the exact
+// % the coach typed for this load, if any.
+export function weekPatch(
+  opening: Exercise,
+  openingMax: number | null,
+  scheme: Scheme,
+  kg: number,
+  rpe: number,
+  max: number,
+  pct?: number | null,
+): Partial<Exercise> {
+  const typed = pct != null && roundToPlate((pct / 100) * max) === kg ? pct : null;
+  const pctOf = (load: number) => (load === kg && typed != null ? typed : Math.round((load / max) * 1000) / 10);
   if (!hasAscending(opening)) {
     const fixed = opening.prescribed_load_fixed != null;
     return {
@@ -207,6 +218,18 @@ export const isInSlot = (s: SlotExercise, key: string | null) => key != null && 
 // only the load moves, worked back from the load the coach wants to finish on ----
 
 export type LoadLane = "main" | "backoff";
+
+// The % a week's load was written as (its top set, for ascending sets), or
+// null when it's in fixed kg.
+export function writtenPct(ex: Exercise, lane: LoadLane): number | null {
+  const [fixed, pct] =
+    lane === "backoff"
+      ? [ex.backdown_load_fixed, ex.backdown_load_pct]
+      : hasAscending(ex)
+        ? [ex.ascending_sets!.some((r) => r.weight != null) ? 0 : null, Math.max(...ex.ascending_sets!.map((r) => Number(r.pct ?? 0))) || null]
+        : [ex.prescribed_load_fixed, ex.prescribed_load_pct];
+  return fixed != null || pct == null ? null : Number(pct);
+}
 
 // One jump a week, counted back from the finishing week.
 export function loadsBackFrom(finish: number, jump: number, weeks: number): number[] {

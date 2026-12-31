@@ -12,6 +12,7 @@ import {
   totalReps,
   weekLoads,
   weekPatch,
+  writtenPct,
   type Scheme,
 } from "../lib/weeklyProgression";
 
@@ -52,72 +53,80 @@ export default function WeeklyProgression({
   const [init] = useState(() => {
     const now = weeks.map((w) => readWeek(w.exercise, w.max));
     const first = now[0].scheme ?? { sets: 3, reps: 3 };
-    const fromChart = suggestFromChart(logs ?? [], lift, mode, first.reps, now[0].rpe ?? 5, weeks[0].max)?.weight;
-    const start = now[0].kg ?? fromChart ?? 0;
-    // Weeks that already differ are shown as they stand.
+    const start = now[0].kg ?? suggestFromChart(logs ?? [], lift, mode, first.reps, now[0].rpe ?? 5, weeks[0].max)?.weight ?? 0;
+    const end = now[n - 1].kg;
+    const climb = end != null ? end - start : 0;
+    const nearest = LOAD_STEPS.reduce((a, b) => (Math.abs(b - climb) < Math.abs(a - climb) ? b : a));
+    // Weeks that already differ are shown as they stand, RPEs included.
     if (now.every((w) => w.scheme) && now.some((w) => !sameScheme(w.scheme!, first))) {
-      const diff = (now[n - 1].kg ?? start) - start;
-      const add = LOAD_STEPS.reduce((a, b) => (Math.abs(b - diff) < Math.abs(a - diff) ? b : a));
-      return { start, add, plan: now.map((w) => w.scheme!), rpe0: now[0].rpe };
+      const finish = end ?? start + nearest;
+      const loads = weekLoads(finish, nearest, n);
+      return { finish, add: nearest, plan: now.map((w) => w.scheme!), rpe: now.map((w, i) => (w.kg === loads[i] && w.rpe != null ? Number(w.rpe) : null)) };
     }
+    const blank = weeks.map(() => null);
+    // A final week already written heavier is the load to finish on.
+    if (climb > 0) return { finish: end!, add: nearest, plan: suggest(first, weekLoads(end!, nearest, n), 7.5)[0] ?? weeks.map(() => first), rpe: blank };
     // Otherwise the biggest jump up to +10 kg that stays within RPE 7.5.
     let add = 2.5;
     for (const a of [10, 7.5, 5]) {
-      const best = suggest(first, weekLoads(start, a, n), 7.5)[0];
+      const best = suggest(first, weekLoads(start + a, a, n), 7.5)[0];
       if (best && rpeOf(best[n - 1].reps, start + a, n - 1) <= 7.5) {
         add = a;
         break;
       }
     }
-    return { start, add, plan: suggest(first, weekLoads(start, add, n), 7.5)[0] ?? weeks.map(() => first), rpe0: now[0].rpe };
+    return { finish: start + add, add, plan: suggest(first, weekLoads(start + add, add, n), 7.5)[0] ?? weeks.map(() => first), rpe: blank };
   });
-  const [start, setStart] = useState<number | null>(init.start);
+  const [finish, setFinish] = useState<number | null>(init.finish);
+  const [finishPct, setFinishPct] = useState<number | null>(() =>
+    readWeek(weeks[n - 1].exercise, weeks[n - 1].max).kg === init.finish ? writtenPct(weeks[n - 1].exercise, "main") : null,
+  ); // exactly as typed
   const [add, setAdd] = useState(init.add);
   const [limit, setLimit] = useState(7.5);
   const [plan, setPlan] = useState<Scheme[]>(init.plan);
   // RPEs typed in by the coach; anything else follows the RPE chart.
-  const [ownRpe, setOwnRpe] = useState<(number | null)[]>(() => weeks.map((_, i) => (i === 0 && init.rpe0 != null ? Number(init.rpe0) : null)));
+  const [ownRpe, setOwnRpe] = useState<(number | null)[]>(init.rpe);
   const [saving, setSaving] = useState(false);
 
-  const loads = weekLoads(start ?? 0, add, n);
-  const valid = start != null && start > 0 && plan.every((s) => s.sets > 0 && s.reps > 0);
+  const loads = weekLoads(finish ?? 0, add, n);
+  const valid = finish != null && loads[0] > 0 && plan.every((s) => s.sets > 0 && s.reps > 0);
   const suggestions = useMemo(
     () => (valid ? suggest(plan[0], loads, limit) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan[0].sets, plan[0].reps, start, add, limit, logs, valid],
+    [plan[0].sets, plan[0].reps, finish, add, limit, logs, valid],
   );
 
-  // The RPE shown and saved for a week. If the coach's opening RPE differs from
-  // the chart's, that difference fades out evenly by the last week.
-  const rpeFor = (i: number): number => {
-    const typed = ownRpe[i];
-    if (typed != null) return typed;
-    const chart = rpeOf(plan[i].reps, loads[i], i);
-    const offset = ownRpe[0] != null ? (ownRpe[0] - rpeOf(plan[0].reps, loads[0], 0)) * (1 - i / (n - 1)) : 0;
-    return Math.min(10, Math.max(0, Math.round((chart + offset) * 2) / 2));
-  };
+  // The RPE shown and saved for a week. If the coach's written opening RPE
+  // differs from the chart's, that difference fades out by the last week.
+  const written = readWeek(opening, weeks[0].max);
+  const shift =
+    written.scheme && written.kg && written.rpe != null && written.scheme.reps === plan[0].reps
+      ? Number(written.rpe) - rpeOf(written.scheme.reps, written.kg, 0)
+      : 0;
+  const estimate = (i: number, kg: number) =>
+    Math.min(10, Math.max(0, Math.round((rpeOf(plan[i].reps, kg, i) + shift * (1 - i / (n - 1))) * 2) / 2));
+  const rpeFor = (i: number): number => ownRpe[i] ?? estimate(i, loads[i]);
 
-  const keepFirst = (r: (number | null)[]) => r.map((v, i) => (i === 0 ? v : null));
+  const clearRpes = () => setOwnRpe(weeks.map(() => null));
   const setScheme = (week: number, patch: Partial<Scheme>) => {
     const next = plan.map((s, i) => (i === week ? { ...s, ...patch } : s));
     if (week === 0 && next[0].sets > 0 && next[0].reps > 0 && valid) setPlan(suggest(next[0], loads, limit)[0] ?? next);
     else setPlan(next);
-    setOwnRpe((r) => (week === 0 ? r.map(() => null) : r.map((v, i) => (i === week ? null : v))));
+    setOwnRpe((r) => r.map((v, i) => (week === 0 || i === week ? null : v)));
   };
   const count = (v: string, most: number) => Math.min(most, Math.max(0, Math.round(Number(v)) || 0));
 
   const first = weeks[0].weekNumber;
   const last = weeks[n - 1].weekNumber;
   // The opening week is only rewritten if it was changed here.
-  const written = readWeek(opening, weeks[0].max);
   const openingUnchanged =
-    written.scheme != null && sameScheme(written.scheme, plan[0]) && written.kg === loads[0] && written.rpe != null && Number(written.rpe) === ownRpe[0];
+    written.scheme != null && sameScheme(written.scheme, plan[0]) && written.kg === loads[0] && written.rpe != null && Number(written.rpe) === rpeFor(0);
   const patches = () =>
     weeks
       .map((w, i) => ({
         exerciseId: w.exercise.id,
         weekNumber: w.weekNumber,
-        patch: weekPatch(opening, weeks[0].max, plan[i], loads[i], rpeFor(i), w.max!),
+        patch: weekPatch(opening, weeks[0].max, plan[i], loads[i], rpeFor(i), w.max!, i === n - 1 ? finishPct : null),
       }))
       .slice(openingUnchanged ? 1 : 0);
 
@@ -133,16 +142,31 @@ export default function WeeklyProgression({
       <div className="progression-head">
         <h3>Weekly progression</h3>
         <label>
-          Week {first} load
+          Week {last} finish
+          <input
+            type="number"
+            step={0.5}
+            aria-label="Finishing %"
+            value={finishPct ?? (finish ? Math.round((finish / weeks[n - 1].max!) * 1000) / 10 : "")}
+            onChange={(e) => {
+              const pct = e.target.value === "" ? null : Number(e.target.value);
+              setFinishPct(pct);
+              setFinish(pct == null ? null : roundToPlate((pct / 100) * weeks[n - 1].max!));
+              clearRpes();
+            }}
+          />
+          %
           <input
             type="number"
             step={2.5}
-            value={start ?? ""}
+            aria-label="Finishing kg"
+            value={finish ?? ""}
             onChange={(e) => {
-              setStart(e.target.value === "" ? null : Number(e.target.value));
-              setOwnRpe((r) => r.map(() => null));
+              setFinishPct(null);
+              setFinish(e.target.value === "" ? null : Number(e.target.value));
+              clearRpes();
             }}
-            onBlur={() => start != null && setStart(roundToPlate(start))}
+            onBlur={() => finish != null && setFinish(roundToPlate(finish))}
           />
           kg
         </label>
@@ -159,19 +183,21 @@ export default function WeeklyProgression({
       <div className="progression-label">Load added across the block</div>
       <div className="progression-loads">
         {LOAD_STEPS.map((a) => {
-          const end = valid ? rpeOf(plan[n - 1].reps, weekLoads(start!, a, n)[n - 1], n - 1) : null;
+          const from = finish != null ? weekLoads(finish, a, n)[0] : 0;
           return (
             <button
               key={a}
               type="button"
-              className={`${a === add ? "active" : ""}${end != null && end > limit ? " over" : ""}`}
+              className={a === add ? "active" : ""}
+              disabled={!from}
               onClick={() => {
                 setAdd(a);
-                setOwnRpe(keepFirst);
+                clearRpes();
               }}
             >
               +{a} kg
-              <small>{end != null ? `ends RPE ${end}` : "—"}</small>
+              <small>{from ? `from ${from} kg` : "—"}</small>
+              {from > 0 && plan[0].reps > 0 && <small>RPE {estimate(0, from)}</small>}
             </button>
           );
         })}
@@ -182,7 +208,7 @@ export default function WeeklyProgression({
           <div className="progression-label">Suggested weeks</div>
           <div className="progression-suggestions">
             {suggestions.map((p) => {
-              const from = ownRpe[0] ?? rpeOf(p[0].reps, loads[0], 0);
+              const from = rpeFor(0);
               const to = rpeOf(p[n - 1].reps, loads[n - 1], n - 1);
               return (
                 <button
@@ -191,7 +217,7 @@ export default function WeeklyProgression({
                   className={p.every((s, i) => sameScheme(s, plan[i])) ? "active" : ""}
                   onClick={() => {
                     setPlan(p);
-                    setOwnRpe(keepFirst);
+                    clearRpes();
                   }}
                 >
                   <b>{p.map(text).join(" › ")}</b>
@@ -234,7 +260,7 @@ export default function WeeklyProgression({
                     {totalReps(plan[i]) || "—"}
                   </td>
                   <td>{valid ? `${loads[i]} kg` : "—"}</td>
-                  <td>{valid ? `${Math.round((loads[i] / w.max!) * 1000) / 10}%` : "—"}</td>
+                  <td>{valid ? `${i === n - 1 && finishPct != null ? finishPct : Math.round((loads[i] / w.max!) * 1000) / 10}%` : "—"}</td>
                   <td>
                     <input
                       type="number"
