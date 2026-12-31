@@ -76,6 +76,8 @@ import type {
 } from "../../lib/types";
 import ExerciseInventoryPicker from "../../components/ExerciseInventoryPicker";
 import PlannedMetricsTable from "../../components/PlannedMetricsTable";
+import WeeklyProgression, { type ProgressionWeek } from "../../components/WeeklyProgression";
+import { isInSlot, primarySlot, type SlotExercise } from "../../lib/weeklyProgression";
 import { joinWithNext, leaveSuperset, supersetRuns } from "../../lib/supersets";
 import { blockStartMonday } from "../../lib/blockCalendar";
 
@@ -254,6 +256,9 @@ export default function BlockBuilder() {
   // builder uncluttered).
   const [cueOpenExerciseIds, setCueOpenExerciseIds] = useState<Set<string>>(new Set());
 
+  // The exercise whose weekly progression panel is open.
+  const [progressionExerciseId, setProgressionExerciseId] = useState<string | null>(null);
+
   const pendingPatchesRef = useRef<Record<string, Partial<Exercise>>>({});
   const debounceTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const flushQueueRef = useRef<string[]>([]);
@@ -400,6 +405,64 @@ export default function BlockBuilder() {
   };
   const activeWeekDays = trainingDays.filter((d) => d.week_id === activeWeekId).sort((a, b) => a.order_index - b.order_index);
   const exercisesForDay = (dayId: string) => exercises.filter((ex) => ex.training_day_id === dayId).sort((a, b) => a.order_index - b.order_index);
+
+  // Weekly progressions are offered on each lift's primary slot while that
+  // lift's phase is Preparatory. Deload weeks are left alone.
+  const progressionLifts = PHASE_LIFTS.map((l) => l.lift).filter((lift) => block?.[`${lift}_phase`] === "Preparatory");
+  const slotExercises: (SlotExercise & { week: Week })[] =
+    progressionLifts.length === 0
+      ? []
+      : exercises.flatMap((ex) => {
+          const day = trainingDays.find((d) => d.id === ex.training_day_id);
+          const week = weeks.find((w) => w.id === day?.week_id);
+          const lift = ex.exercise_inventory?.lift;
+          if (!day || !week || week.is_deload || !lift) return [];
+          return [{ ex, dayIndex: day.order_index, max: inheritedTm(weekOneRms[week.id] ?? null, lift), week }];
+        });
+  const primarySlots = progressionLifts.map((lift) => primarySlot(slotExercises, lift, rpeChartLogs));
+  const isPrimary = (ex: Exercise) => {
+    const slot = slotExercises.find((s) => s.ex.id === ex.id);
+    return slot != null && primarySlots.some((key) => isInSlot(slot, key));
+  };
+  // The same slot in this week and every later one (same day, or the only
+  // other place the exercise appears that week).
+  const progressionWeeks = (ex: Exercise): ProgressionWeek[] => {
+    const here = slotExercises.find((s) => s.ex.id === ex.id);
+    if (!here) return [];
+    return weeks
+      .filter((w) => !w.is_deload && w.week_number >= here.week.week_number)
+      .flatMap((w) => {
+        if (w.id === here.week.id) return [here];
+        const same = slotExercises.filter((s) => s.week.id === w.id && s.ex.exercise_inventory_id === ex.exercise_inventory_id);
+        const sameDay = same.filter((s) => s.dayIndex === here.dayIndex);
+        const match = sameDay.find((s) => s.ex.order_index === ex.order_index) ?? sameDay[0] ?? (same.length === 1 ? same[0] : undefined);
+        return match ? [match] : [];
+      })
+      .map((s) => ({ weekNumber: s.week.week_number, exercise: s.ex, max: s.max }));
+  };
+  const applyProgression = async (patches: { exerciseId: string; weekNumber: number; patch: Partial<Exercise> }[]) => {
+    const { data: logged, error } = await supabase
+      .from("logged_sets")
+      .select("exercise_id")
+      .in("exercise_id", patches.map((p) => p.exerciseId));
+    if (error) {
+      window.alert(`Couldn't apply the progression: ${error.message}`);
+      return;
+    }
+    const loggedWeeks = patches.filter((p) => logged?.some((l) => l.exercise_id === p.exerciseId)).map((p) => p.weekNumber);
+    if (
+      loggedWeeks.length > 0 &&
+      !window.confirm(`The athlete has already logged sets for this exercise in week ${loggedWeeks.join(", ")}. Change what's prescribed there too?`)
+    )
+      return;
+    patches.forEach(({ exerciseId, patch }) => updateExerciseField(exerciseId, patch));
+    setAscendingExerciseIds((prev) => {
+      const next = new Set(prev);
+      patches.forEach(({ exerciseId, patch }) => (patch.ascending_sets?.length ? next.add(exerciseId) : next.delete(exerciseId)));
+      return next;
+    });
+    setProgressionExerciseId(null);
+  };
 
   const addWeek = async () => {
     if (!blockId || weekActionBusy) return;
@@ -1150,6 +1213,20 @@ export default function BlockBuilder() {
                           />
                         )}
                         <div className="toolbar" style={{ flexWrap: "nowrap", gap: "0.25rem" }}>
+                          {isPrimary(ex) && (
+                            <button
+                              type="button"
+                              className="secondary-button progression-button"
+                              title="Weekly progression"
+                              aria-label="Weekly progression"
+                              aria-expanded={progressionExerciseId === ex.id}
+                              onClick={() => setProgressionExerciseId((cur) => (cur === ex.id ? null : ex.id))}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M3 17l6-6 4 4 8-9M15 6h6v6" />
+                              </svg>
+                            </button>
+                          )}
                           <button type="button" className="secondary-button" title="Move up" onClick={() => reorderExercise(day.id, ex.id, "up")} disabled={idx === 0}>
                             ↑
                           </button>
@@ -1346,6 +1423,14 @@ export default function BlockBuilder() {
                           </div>
                         </>
                       ) : null}
+                      {progressionExerciseId === ex.id && isPrimary(ex) && (
+                        <WeeklyProgression
+                          weeks={progressionWeeks(ex)}
+                          logs={rpeChartLogs}
+                          onApply={applyProgression}
+                          onClose={() => setProgressionExerciseId(null)}
+                        />
+                      )}
                       {/* Shown to the athlete in a "Cues" card above this exercise in their log. */}
                       {cueOpenExerciseIds.has(ex.id) && (
                         <textarea
