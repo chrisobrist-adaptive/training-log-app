@@ -58,7 +58,7 @@
 // await its error-path reload (`R()` is called but not awaited) while
 // every other mutating handler in this file does. Preserved as-is.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { fetchPlannedWeeklyMetrics, fetchRpeChartLogs, fetchWeekOneRms } from "../../lib/queries";
@@ -219,6 +219,68 @@ function startWeekOptions(deployedAt: string): Date[] {
   return out;
 }
 
+const panelOffset = (scroller: HTMLElement, panel: HTMLElement) =>
+  panel.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
+
+// The highlighted tab follows whichever week is in view, and picking a tab
+// scrolls to that week without moving up or down the page. It keeps its own
+// state so scrolling never redraws the weeks themselves, which would stutter.
+function WeekTabs({
+  weeks,
+  scrollRef,
+  weekToShowRef,
+}: {
+  weeks: Week[];
+  scrollRef: RefObject<HTMLDivElement | null>;
+  weekToShowRef: RefObject<string | null>;
+}) {
+  const [inViewId, setInViewId] = useState<string | null>(null);
+
+  const showWeek = (weekId: string) => {
+    const scroller = scrollRef.current;
+    const panel = scroller?.querySelector<HTMLElement>(`[data-week="${weekId}"]`);
+    if (!scroller || !panel) return false;
+    scroller.scrollBy({ left: panelOffset(scroller, panel), behavior: "smooth" });
+    return true;
+  };
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    let frame = 0;
+    const follow = () => {
+      frame = 0;
+      const panels = [...scroller.querySelectorAll<HTMLElement>("[data-week]")];
+      if (panels.length === 0) return;
+      const distance = (p: HTMLElement) => Math.abs(panelOffset(scroller, p));
+      setInViewId(panels.reduce((a, b) => (distance(b) < distance(a) ? b : a)).dataset.week ?? null);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(follow);
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    // A week that was just added, copied or moved is scrolled into view.
+    if (weekToShowRef.current && showWeek(weekToShowRef.current)) weekToShowRef.current = null;
+    else follow();
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weeks]);
+
+  return (
+    <div className="week-tabs builder-week-tabs">
+      {weeks.map((w) => (
+        <button key={w.id} className={inViewId === w.id ? "active" : ""} onClick={() => showWeek(w.id)} type="button">
+          Week {w.week_number}
+          {w.is_deload && <span className="week-tab-deload"> · Deload</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function BlockBuilder() {
   const { athleteId, blockId } = useParams<{ athleteId: string; blockId: string }>();
   const navigate = useNavigate();
@@ -237,7 +299,6 @@ export default function BlockBuilder() {
     if (athleteId) fetchRpeChartLogs(athleteId).then(setRpeChartLogs);
   }, [athleteId]);
   const [savingTmWeekId, setSavingTmWeekId] = useState<string | null>(null);
-  const [activeWeekId, setActiveWeekId] = useState<string | null>(null);
   const [deploying, setDeploying] = useState(false);
   const [setMenuExerciseId, setSetMenuExerciseId] = useState<string | null>(null);
   useEffect(() => {
@@ -323,7 +384,6 @@ export default function BlockBuilder() {
     setInventory(inventoryData ?? []);
     const weeksList: Week[] = weeksData ?? [];
     setWeeks(weeksList);
-    setActiveWeekId((prev) => prev ?? weeksList[0]?.id ?? null);
     if (weeksList.length === 0) {
       setPlannedMetrics([]);
       setWeekOneRms({});
@@ -367,11 +427,12 @@ export default function BlockBuilder() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blockId]);
 
-  const metricsByLift: Record<string, WeeklyMetrics> = {};
-  for (const m of plannedMetrics.filter((row) => row.week_id === activeWeekId)) metricsByLift[m.lift] = m;
+  // The weeks sit side by side in one sideways scroller (see WeekTabs).
+  const weeksScrollRef = useRef<HTMLDivElement | null>(null);
+  const weekToShowRef = useRef<string | null>(null);
 
-  const activeWeek = weeks.find((w) => w.id === activeWeekId) ?? null;
-  const activeWeekOneRm = activeWeekId ? weekOneRms[activeWeekId] ?? null : null;
+  const dayWeekIds = new Map(trainingDays.map((d) => [d.id, d.week_id]));
+  const oneRmFor = (ex: Exercise) => weekOneRms[dayWeekIds.get(ex.training_day_id) ?? ""] ?? null;
 
   // For a set prescribed as reps @ RPE with no load, what the athlete's RPE
   // chart says — with a "Use" button that fills the load % in. Purely a
@@ -387,7 +448,7 @@ export default function BlockBuilder() {
       ex.exercise_inventory?.rpe_chart_mode,
       isMain ? prescribedReps(ex) : backdownReps(ex),
       isMain ? ex.prescribed_rpe : ex.backdown_rpe,
-      lift ? inheritedTm(activeWeekOneRm, lift) : null,
+      lift ? inheritedTm(oneRmFor(ex), lift) : null,
     );
     if (!suggestion) return null;
     const pct = Math.round(suggestion.pct * 10) / 10;
@@ -405,7 +466,8 @@ export default function BlockBuilder() {
       </div>
     );
   };
-  const activeWeekDays = trainingDays.filter((d) => d.week_id === activeWeekId).sort((a, b) => a.order_index - b.order_index);
+  const daysForWeek = (weekId: string) => trainingDays.filter((d) => d.week_id === weekId).sort((a, b) => a.order_index - b.order_index);
+  const mostDays = Math.max(0, ...weeks.map((w) => daysForWeek(w.id).length));
   const exercisesForDay = (dayId: string) => exercises.filter((ex) => ex.training_day_id === dayId).sort((a, b) => a.order_index - b.order_index);
 
   // Weekly progressions are offered on each lift's primary slot: sets × reps
@@ -508,7 +570,7 @@ export default function BlockBuilder() {
       .select("*")
       .single();
     if (!error && created) {
-      setActiveWeekId(created.id);
+      weekToShowRef.current = created.id;
       await loadAll();
     }
     setWeekActionBusy(false);
@@ -542,7 +604,7 @@ export default function BlockBuilder() {
           .insert(sourceExercises.map((ex) => ({ training_day_id: newDay.id, ...copyableExerciseFields(ex) })));
       }
     }
-    setActiveWeekId(created.id);
+    weekToShowRef.current = created.id;
     await loadAll();
     setWeekActionBusy(false);
   };
@@ -556,6 +618,7 @@ export default function BlockBuilder() {
     setWeekActionBusy(true);
     const current = weeks[currentIndex];
     const target = weeks[targetIndex];
+    weekToShowRef.current = current.id;
     setWeeks((prev) =>
       prev
         .map((w) => (w.id === current.id ? { ...w, week_number: target.week_number } : w.id === target.id ? { ...w, week_number: current.week_number } : w))
@@ -589,7 +652,6 @@ export default function BlockBuilder() {
     if (!window.confirm(`Delete Week ${week.week_number}? This also deletes all its days, exercises and logged data. This can't be undone.`)) return;
     setWeekActionBusy(true);
     await supabase.from("weeks").delete().eq("id", week.id);
-    if (activeWeekId === week.id) setActiveWeekId(null);
     await loadAll();
     setWeekActionBusy(false);
   };
@@ -799,7 +861,7 @@ export default function BlockBuilder() {
   // Load % and Load (fixed) columns). A % shows the kg it comes out to.
   const ascendingSetInputs = (ex: Exercise, idx: number) => {
     const set = ex.ascending_sets![idx];
-    const fromPct = set.weight == null && set.pct != null ? ascendingWeight(ex, set, activeWeekOneRm) : null;
+    const fromPct = set.weight == null && set.pct != null ? ascendingWeight(ex, set, oneRmFor(ex)) : null;
     return (
       <>
         <input type="number" placeholder="Reps" value={set.reps ?? ""} onChange={(e) => updateAscendingSet(ex, idx, { reps: num(e.target.value) })} />
@@ -992,31 +1054,36 @@ export default function BlockBuilder() {
             + Add week
           </button>
         </div>
-        <div className="week-tabs">
-          {weeks.map((w) => (
-            <button key={w.id} className={activeWeekId === w.id ? "active" : ""} onClick={() => setActiveWeekId(w.id)} type="button">
-              Week {w.week_number}
-              {w.is_deload && <span className="week-tab-deload"> · Deload</span>}
-            </button>
-          ))}
-        </div>
+        <WeekTabs weeks={weeks} scrollRef={weeksScrollRef} weekToShowRef={weekToShowRef} />
 
-        {activeWeekId && (
-          <>
+        <div className="builder-weeks" ref={weeksScrollRef} style={{ gridTemplateRows: `repeat(${mostDays + 1}, auto)` }}>
+          {weeks.map((week, weekIdx) => {
+            const weekId = week.id;
+            const oneRm = weekOneRms[weekId] ?? null;
+            const days = daysForWeek(weekId);
+            const metricsByLift: Record<string, WeeklyMetrics> = {};
+            for (const m of plannedMetrics) if (m.week_id === weekId) metricsByLift[m.lift] = m;
+            return (
+          <section key={weekId} data-week={weekId} className="builder-week" aria-label={`Week ${week.week_number}`}>
+            <div>
+            <div className="builder-week-title">
+              Week {week.week_number}
+              {week.is_deload && <span className="week-tab-deload"> · Deload</span>}
+            </div>
             <h3 style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
               Training max — this week
             </h3>
             <div className="toolbar" style={{ marginBottom: "1.25rem", alignItems: "flex-end" }}>
               {TM_LIFTS.map(({ lift, label }) => {
-                const override = overrideTm(activeWeek, lift);
-                const inherited = inheritedTm(activeWeekOneRm, lift);
-                const saving = savingTmWeekId === activeWeekId;
+                const override = overrideTm(week, lift);
+                const inherited = inheritedTm(oneRm, lift);
+                const saving = savingTmWeekId === weekId;
                 return (
                   <label key={lift} style={{ marginBottom: 0 }}>
                     {label}
                     <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
                       <input
-                        key={`${activeWeekId}-${lift}-${override ?? "inherit"}`}
+                        key={`${weekId}-${lift}-${override ?? "inherit"}`}
                         type="number"
                         defaultValue={override ?? ""}
                         placeholder={inherited == null ? "—" : `${inherited} (inherited)`}
@@ -1026,7 +1093,7 @@ export default function BlockBuilder() {
                           const raw = e.target.value.trim();
                           const parsed = raw === "" ? null : Number(raw);
                           if (parsed === override || (Number.isNaN(parsed) && override == null)) return;
-                          setTrainingMax(activeWeekId, lift, Number.isNaN(parsed as number) ? null : parsed);
+                          setTrainingMax(weekId, lift, Number.isNaN(parsed as number) ? null : parsed);
                         }}
                       />
                       {override != null && (
@@ -1035,7 +1102,7 @@ export default function BlockBuilder() {
                           className="secondary-button"
                           title="Clear override — inherit instead"
                           disabled={saving}
-                          onClick={() => setTrainingMax(activeWeekId, lift, null)}
+                          onClick={() => setTrainingMax(weekId, lift, null)}
                         >
                           ✕
                         </button>
@@ -1044,12 +1111,10 @@ export default function BlockBuilder() {
                   </label>
                 );
               })}
-              {activeWeek && (
-                <label className="deload-check">
-                  <input type="checkbox" checked={activeWeek.is_deload} onChange={(e) => setDeload(activeWeek.id, e.target.checked)} />
-                  Deload week
-                </label>
-              )}
+              <label className="deload-check">
+                <input type="checkbox" checked={week.is_deload} onChange={(e) => setDeload(weekId, e.target.checked)} />
+                Deload week
+              </label>
             </div>
 
             <h3 style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.02em" }}>
@@ -1061,43 +1126,41 @@ export default function BlockBuilder() {
 
 
             <div className="toolbar" style={{ marginBottom: "1rem" }}>
-              <button className="secondary-button" onClick={() => addDay(activeWeekId)}>
+              <button className="secondary-button" onClick={() => addDay(weekId)}>
                 + Add day
               </button>
-              <button className="secondary-button" onClick={() => duplicateWeek(activeWeekId)} disabled={weekActionBusy}>
+              <button className="secondary-button" onClick={() => duplicateWeek(weekId)} disabled={weekActionBusy}>
                 Duplicate this week
               </button>
               <button
                 className="secondary-button"
                 title="Move this week earlier"
-                onClick={() => reorderWeek(activeWeekId, "earlier")}
-                disabled={weekActionBusy || weeks.findIndex((w) => w.id === activeWeekId) === 0}
+                onClick={() => reorderWeek(weekId, "earlier")}
+                disabled={weekActionBusy || weekIdx === 0}
               >
                 ← Move earlier
               </button>
               <button
                 className="secondary-button"
                 title="Move this week later"
-                onClick={() => reorderWeek(activeWeekId, "later")}
-                disabled={weekActionBusy || weeks.findIndex((w) => w.id === activeWeekId) === weeks.length - 1}
+                onClick={() => reorderWeek(weekId, "later")}
+                disabled={weekActionBusy || weekIdx === weeks.length - 1}
               >
                 Move later →
               </button>
               <button
                 className="danger-button"
-                onClick={() => {
-                  const w = weeks.find((w) => w.id === activeWeekId);
-                  if (w) deleteWeek(w);
-                }}
+                onClick={() => deleteWeek(week)}
                 disabled={weekActionBusy}
               >
                 Delete this week
               </button>
             </div>
 
-            {activeWeekDays.length === 0 && <p className="muted">No days yet — add one to start programming.</p>}
+            {days.length === 0 && <p className="muted">No days yet — add one to start programming.</p>}
+            </div>
 
-            {activeWeekDays.map((day, dayIdx, weekDays) => (
+            {days.map((day, dayIdx, weekDays) => (
               <div key={day.id} className="day-block">
                 <div className="day-block-header">
                   <input
@@ -1165,7 +1228,7 @@ export default function BlockBuilder() {
                 </div>
 
                 {exercisesForDay(day.id).map((ex, idx, dayExercises) => {
-                  const preview = prescribedSetPreview(ex, activeWeekOneRm);
+                  const preview = prescribedSetPreview(ex, oneRm);
                   const isWarning = preview?.startsWith("No training max") ?? false;
                   const supersetRun = supersetRuns(dayExercises).find((run) => run.includes(ex)) ?? [ex];
                   const inSuperset = supersetRun.length > 1;
@@ -1231,7 +1294,7 @@ export default function BlockBuilder() {
                             <input
                               type="number"
                               className="load-from-pct"
-                              placeholder={ex.prescribed_load_pct != null ? String(prescribedWeight(ex, activeWeekOneRm) ?? "") : undefined}
+                              placeholder={ex.prescribed_load_pct != null ? String(prescribedWeight(ex, oneRm) ?? "") : undefined}
                               value={ex.prescribed_load_fixed ?? ""}
                               onChange={(e) => updateExerciseField(ex.id, { prescribed_load_fixed: e.target.value === "" ? null : Number(e.target.value) })}
                             />
@@ -1394,7 +1457,7 @@ export default function BlockBuilder() {
                         <>
                           {chartSuggestionLine(ex, "backdown")}
                           {(() => {
-                            const preview2 = backdownSetPreview(ex, activeWeekOneRm);
+                            const preview2 = backdownSetPreview(ex, oneRm);
                             if (!preview2) return null;
                             if (!preview2.startsWith("No training max")) return null;
                             return (
@@ -1423,7 +1486,7 @@ export default function BlockBuilder() {
                             <input
                               type="number"
                               className="load-from-pct"
-                              placeholder={ex.backdown_load_pct != null ? String(backdownWeight(ex, activeWeekOneRm) ?? "") : undefined}
+                              placeholder={ex.backdown_load_pct != null ? String(backdownWeight(ex, oneRm) ?? "") : undefined}
                               value={ex.backdown_load_fixed ?? ""}
                               onChange={(e) => updateExerciseField(ex.id, { backdown_load_fixed: e.target.value === "" ? null : Number(e.target.value) })}
                             />
@@ -1497,8 +1560,10 @@ export default function BlockBuilder() {
                 </button>
               </div>
             ))}
-          </>
-        )}
+          </section>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
