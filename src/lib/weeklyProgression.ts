@@ -10,6 +10,8 @@ import type { AscendingSetEntry, Exercise } from "./types";
 // at or under the highest RPE the coach allows.
 
 export const LOAD_STEPS = [2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20];
+// Above this, a week is a spike in volume on the four before it.
+export const ACWR_LIMIT = 1.5;
 export const RPE_LIMITS = [6, 6.5, 7, 7.5, 8, 8.5, 9];
 
 export type Scheme = { sets: number; reps: number };
@@ -47,7 +49,10 @@ const BEAM = 400;
 const LIBRARY: Scheme[] = [];
 for (let sets = 1; sets <= 8; sets++) for (let reps = 1; reps <= 10; reps++) LIBRARY.push({ sets, reps });
 
-function findPaths(first: Scheme, loads: number[], rpeOf: RpeOf, limit: number, target: number, rpeDrop: number): Scheme[][] {
+// Whether the last week of a part-built plan is allowed (the ACWR check).
+export type Allow = (path: Scheme[]) => boolean;
+
+function findPaths(first: Scheme, loads: number[], rpeOf: RpeOf, allow: Allow, limit: number, target: number, rpeDrop: number, hold: boolean): Scheme[][] {
   const n = loads.length;
   const start = totalReps(first);
   const ideal = Math.min(REP_STEP, (Math.max(24, start * 1.35) / start) ** (1 / (n - 1)));
@@ -58,14 +63,16 @@ function findPaths(first: Scheme, loads: number[], rpeOf: RpeOf, limit: number, 
       const prev = path[i - 1];
       for (const c of LIBRARY) {
         const growth = totalReps(c) / totalReps(prev);
-        if (growth <= 1.05 || growth > 1.5) continue;
+        if ((growth <= 1.05 && !(hold && growth === 1)) || growth > 1.5) continue;
         // One rep more at a time; sets of 4+ may also drop a rep (2×5 › 3×4).
         if (c.reps > prev.reps + 1 || c.reps < prev.reps - (prev.reps >= 4 ? 1 : 0)) continue;
         const e = rpeOf(c.reps, loads[i], i);
         if (e > limit || e < rpe - rpeDrop) continue;
+        const nextPath = [...path, c];
+        if (!allow(nextPath)) continue;
         let s = score + Math.abs(growth - ideal) * 3 + Math.max(0, e - rpe - 1.5) * 0.8;
         if (i === n - 1) s += Math.abs(target - e) * 1.2;
-        next.push({ score: s, path: [...path, c], rpe: e });
+        next.push({ score: s, path: nextPath, rpe: e });
       }
     }
     beam = next.sort((a, b) => a.score - b.score).slice(0, BEAM);
@@ -74,12 +81,20 @@ function findPaths(first: Scheme, loads: number[], rpeOf: RpeOf, limit: number, 
 }
 
 // Up to `count` different ways to run the weeks after `first`, best first.
-// If nothing stays under the limit at these loads, the closest to it.
-export function suggestPaths(first: Scheme, loads: number[], rpeOf: RpeOf, limit: number, count = 4): Scheme[][] {
+// If total reps can't climb every week, some weeks hold them; if nothing stays
+// under the RPE limit at these loads, the closest to it;
+// nothing that `allow` turns down is ever suggested.
+export function suggestPaths(first: Scheme, loads: number[], rpeOf: RpeOf, limit: number, allow: Allow = () => true, count = 4): Scheme[][] {
   if (loads.length < 2) return [];
   let paths: Scheme[][] = [];
   for (const drop of [0, 1]) {
-    for (let max = limit; max <= 10 && paths.length === 0; max += 0.5) paths = findPaths(first, loads, rpeOf, max, limit, drop);
+    const search = (most: number, hold: boolean) => {
+      for (let max = limit; max <= most && paths.length === 0; max += 0.5) paths = findPaths(first, loads, rpeOf, allow, max, limit, drop, hold);
+    };
+    // More reps every week, up to 1 RPE over the limit if need be; when there's
+    // no room for that (usually the ACWR), some weeks hold their reps.
+    search(Math.min(10, limit + 1), false);
+    search(10, true);
   }
   const picked: Scheme[][] = [];
   for (const p of paths) {
@@ -95,7 +110,7 @@ export function suggestPaths(first: Scheme, loads: number[], rpeOf: RpeOf, limit
 }
 
 // Other sets × reps that would still fit between the weeks either side.
-export function swapOptions(plan: Scheme[], week: number, loads: number[], rpeOf: RpeOf, limit: number): Scheme[] {
+export function swapOptions(plan: Scheme[], week: number, loads: number[], rpeOf: RpeOf, limit: number, allow: (plan: Scheme[]) => boolean = () => true): Scheme[] {
   if (week === 0) return [];
   const now = plan[week];
   const prev = plan[week - 1];
@@ -108,7 +123,8 @@ export function swapOptions(plan: Scheme[], week: number, loads: number[], rpeOf
       (next ? totalReps(c) < totalReps(next) : totalReps(c) <= totalReps(now) * 1.3) &&
       Math.abs(c.reps - prev.reps) <= 1 &&
       (!next || Math.abs(c.reps - next.reps) <= 1) &&
-      rpeOf(c.reps, loads[week], week) <= limit,
+      rpeOf(c.reps, loads[week], week) <= limit &&
+      allow(plan.map((s, i) => (i === week ? c : s))),
   )
     .sort((a, b) => away(a) - away(b))
     .slice(0, 3);
@@ -133,6 +149,57 @@ export function readWeek(ex: Exercise, max: number | null): { scheme: Scheme | n
     kg: toKg(ex.prescribed_load_fixed, ex.prescribed_load_pct, max),
     rpe: ex.prescribed_rpe,
   };
+}
+
+// Every set's load in a week that works up to `kg`: the same load throughout,
+// or for ascending sets the opening week's jumps.
+function setLoads(opening: Exercise, openingMax: number | null, sets: number, kg: number): number[] {
+  if (!hasAscending(opening)) return Array.from({ length: sets }, () => kg);
+  const own = opening.ascending_sets!.map((r) => toKg(r.weight, r.pct, openingMax));
+  const jumps: number[] = []; // from the top set down
+  for (let i = own.length - 1; i > 0; i--) {
+    const a = own[i];
+    const b = own[i - 1];
+    jumps.push(a != null && b != null ? Math.max(0, a - b) : 5);
+  }
+  const loads: number[] = [];
+  let load = kg;
+  for (let k = 0; k < sets; k++) {
+    loads.unshift(load);
+    load = Math.max(0, load - (jumps[k] ?? jumps[jumps.length - 1] ?? 5));
+  }
+  return loads;
+}
+
+// ---- ACWR: a week's volume for the lift ÷ the average of the four weeks
+// before it. Same sums as get_planned_week_metrics in the database, so it
+// matches the builder's week summary ----
+
+const leadingReps = (text: string | null | undefined) => Number(text?.match(/^\d+/)?.[0] ?? 0);
+
+// Planned volume (kg × reps) of an exercise's top/straight sets, or backdowns.
+export function plannedVolume(ex: Exercise, max: number | null, part: LoadLane): number {
+  if (part === "backoff")
+    return (ex.backdown_sets ?? 0) * leadingReps(ex.backdown_reps) * (toKg(ex.backdown_load_fixed, ex.backdown_load_pct, max) ?? 0);
+  if (hasAscending(ex)) return ex.ascending_sets!.reduce((sum, r) => sum + (toKg(r.weight, r.pct, max) ?? 0) * (r.reps ?? 0), 0);
+  return (ex.prescribed_sets ?? 0) * leadingReps(ex.prescribed_reps) * (toKg(ex.prescribed_load_fixed, ex.prescribed_load_pct, max) ?? 0);
+}
+
+// Volume of the progressed sets in a week planned as `scheme` up to `kg`.
+export const schemeVolume = (opening: Exercise, openingMax: number | null, scheme: Scheme, kg: number) =>
+  setLoads(opening, openingMax, scheme.sets, kg).reduce((sum, load) => sum + load * scheme.reps, 0);
+
+// Every week with work for the lift, oldest first. `volume` leaves out the
+// sets being progressed in week `slot` of the panel.
+export type VolumeWeek = { volume: number; slot: number | null };
+
+export function acwrOf(history: VolumeWeek[], slotVolumes: number[], week: number): number | null {
+  const at = history.findIndex((h) => h.slot === week);
+  if (at < 1) return null;
+  const total = (h: VolumeWeek) => h.volume + (h.slot != null ? (slotVolumes[h.slot] ?? 0) : 0);
+  const before = history.slice(Math.max(0, at - 4), at);
+  const average = before.reduce((sum, h) => sum + total(h), 0) / before.length;
+  return average > 0 ? total(history[at]) / average : null;
 }
 
 // The fields to save for one week. Loads are written the way the opening
@@ -161,21 +228,13 @@ export function weekPatch(
       prescribed_rpe: rpe,
     };
   }
-  const rows = opening.ascending_sets!;
-  const fixed = rows.some((r) => r.weight != null);
-  const loads = rows.map((r) => toKg(r.weight, r.pct, openingMax));
-  const jumps: number[] = []; // from the top set down
-  for (let i = loads.length - 1; i > 0; i--) {
-    const a = loads[i];
-    const b = loads[i - 1];
-    jumps.push(a != null && b != null ? Math.max(0, a - b) : 5);
-  }
-  const sets: AscendingSetEntry[] = [];
-  let load = kg;
-  for (let k = 0; k < scheme.sets; k++) {
-    sets.unshift({ weight: fixed ? load : null, pct: fixed ? null : pctOf(load), reps: scheme.reps, rpe: Math.max(0, rpe - k * 0.5) });
-    load = Math.max(0, load - (jumps[k] ?? jumps[jumps.length - 1] ?? 5));
-  }
+  const fixed = opening.ascending_sets!.some((r) => r.weight != null);
+  const sets: AscendingSetEntry[] = setLoads(opening, openingMax, scheme.sets, kg).map((load, i) => ({
+    weight: fixed ? load : null,
+    pct: fixed ? null : pctOf(load),
+    reps: scheme.reps,
+    rpe: Math.max(0, rpe - (scheme.sets - 1 - i) * 0.5),
+  }));
   return { ascending_sets: sets, prescribed_sets: scheme.sets };
 }
 

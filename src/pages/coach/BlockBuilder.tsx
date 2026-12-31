@@ -78,7 +78,7 @@ import ExerciseInventoryPicker from "../../components/ExerciseInventoryPicker";
 import PlannedMetricsTable from "../../components/PlannedMetricsTable";
 import WeeklyProgression, { type ProgressionWeek } from "../../components/WeeklyProgression";
 import LoadProgression from "../../components/LoadProgression";
-import { isInSlot, primarySlot, type SlotExercise } from "../../lib/weeklyProgression";
+import { isInSlot, plannedVolume, primarySlot, type SlotExercise, type VolumeWeek } from "../../lib/weeklyProgression";
 import { joinWithNext, leaveSuperset, supersetRuns } from "../../lib/supersets";
 import { blockStartMonday } from "../../lib/blockCalendar";
 
@@ -228,6 +228,7 @@ export default function BlockBuilder() {
   const [trainingDays, setTrainingDays] = useState<TrainingDay[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [inventory, setInventory] = useState<ExerciseInventory[]>([]);
+  // Every week the athlete has, in order (earlier blocks feed the ACWR).
   const [plannedMetrics, setPlannedMetrics] = useState<WeeklyMetrics[]>([]);
   const [weekOneRms, setWeekOneRms] = useState<Record<string, WeekEffective1Rm>>({});
   // The athlete's RPE chart, for "reps @ RPE with no load" suggestions.
@@ -269,7 +270,7 @@ export default function BlockBuilder() {
 
   const refreshPlannedMetrics = async () => {
     if (weeks.length === 0 || !athleteId) return;
-    const data = await fetchPlannedWeeklyMetrics(athleteId, weeks.map((w) => w.id));
+    const data = await fetchPlannedWeeklyMetrics(athleteId);
     setPlannedMetrics(data);
   };
 
@@ -333,7 +334,7 @@ export default function BlockBuilder() {
     const weekIds = weeksList.map((w) => w.id);
     const effectiveAthleteId = blockData?.athlete_id ?? athleteId;
     const [plannedMetricsData, { data: trainingDaysData }, oneRmsData] = await Promise.all([
-      effectiveAthleteId ? fetchPlannedWeeklyMetrics(effectiveAthleteId, weekIds) : Promise.resolve([]),
+      effectiveAthleteId ? fetchPlannedWeeklyMetrics(effectiveAthleteId) : Promise.resolve([]),
       supabase.from("training_days").select("*").in("week_id", weekIds).order("order_index"),
       fetchWeekOneRms(weekIds),
     ]);
@@ -445,6 +446,27 @@ export default function BlockBuilder() {
         return match ? [match] : [];
       })
       .map((s) => ({ weekNumber: s.week.week_number, exercise: s.ex, max: s.max }));
+  };
+  // The lift's planned volume in the four weeks before this block and every week
+  // of it, for the panel's ACWR. This block is added up from what's on screen.
+  const volumeHistory = (ex: Exercise, panel: ProgressionWeek[]): VolumeWeek[] => {
+    const lift = ex.exercise_inventory?.lift ?? "";
+    const blockStart = plannedMetrics.findIndex((m) => weeks.some((w) => w.id === m.week_id));
+    const before = plannedMetrics
+      .slice(0, Math.max(0, blockStart))
+      .filter((m) => m.lift === lift)
+      .slice(-4);
+    const inBlock = weeks.flatMap((w) => {
+      const max = inheritedTm(weekOneRms[w.id] ?? null, lift);
+      const dayIds = trainingDays.filter((d) => d.week_id === w.id).map((d) => d.id);
+      const all = exercises.filter((e) => e.exercise_inventory?.lift === lift && dayIds.includes(e.training_day_id));
+      if (all.length === 0) return [];
+      const slot = panel.findIndex((p) => all.some((e) => e.id === p.exercise.id));
+      const progressed = slot === -1 ? null : panel[slot].exercise.id;
+      const volume = all.reduce((sum, e) => sum + (e.id === progressed ? 0 : plannedVolume(e, max, "main")) + plannedVolume(e, max, "backoff"), 0);
+      return [{ volume, slot: slot === -1 ? null : slot }];
+    });
+    return [...before.map((m) => ({ volume: Number(m.volume ?? 0), slot: null })), ...inBlock];
   };
   const applyProgression = async (patches: { exerciseId: string; weekNumber: number; patch: Partial<Exercise> }[]) => {
     if (patches.length === 0) {
@@ -1438,14 +1460,16 @@ export default function BlockBuilder() {
                       {progressionExerciseId === ex.id &&
                         isPrimary(ex) &&
                         (() => {
-                          const Panel = isPreparatory(ex) ? WeeklyProgression : LoadProgression;
-                          return (
-                            <Panel
-                              weeks={progressionWeeks(ex)}
-                              logs={rpeChartLogs}
-                              onApply={applyProgression}
-                              onClose={() => setProgressionExerciseId(null)}
-                            />
+                          const panel = {
+                            weeks: progressionWeeks(ex),
+                            logs: rpeChartLogs,
+                            onApply: applyProgression,
+                            onClose: () => setProgressionExerciseId(null),
+                          };
+                          return isPreparatory(ex) ? (
+                            <WeeklyProgression {...panel} history={volumeHistory(ex, panel.weeks)} />
+                          ) : (
+                            <LoadProgression {...panel} />
                           );
                         })()}
                       {/* Shown to the athlete in a "Cues" card above this exercise in their log. */}
