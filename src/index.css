@@ -264,7 +264,7 @@
 @media (max-width:700px){.coach-shell .lift-tabs{flex-wrap:wrap}}
 
 /* Weekly progression panel (program builder, preparatory phases) */
-.coach-shell .exercise-row{grid-template-columns:1.6fr .6fr .7fr .7fr .7fr .6fr 214px}
+.coach-shell .exercise-row{grid-template-columns:minmax(0,2.3fr) minmax(0,.6fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,.6fr) 214px}
 .coach-shell .exercise-row .toolbar .progression-button{color:var(--accent);border-color:#f5821f80;background:#f5821f1f}
 .progression-panel{background:#1b1b1d;border:1px solid #f5821f59;border-radius:18px;padding:1.1rem 1.25rem;margin:.5rem 0 .9rem}
 .progression-head{display:flex;align-items:center;gap:.6rem 1.4rem;flex-wrap:wrap}
@@ -307,10 +307,10 @@
 
 /* Program builder: weeks side by side. Subgrid keeps each day level across weeks. */
 .builder-week-tabs{position:sticky;top:0;z-index:25;background:#1c1c1d;padding:.7rem 0;margin-bottom:.4rem}
-.builder-weeks{display:grid;grid-auto-flow:column;grid-auto-columns:min(100% - 3.5rem,1340px);column-gap:3rem;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:.6rem}
+.builder-weeks{display:grid;grid-auto-flow:column;grid-auto-columns:calc(100% - 2rem);column-gap:1.5rem;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:.6rem}
 .builder-week{display:grid;grid-row:1/-1;grid-template-rows:subgrid;min-width:0;position:relative}
 .builder-week>*{min-width:0}
-.builder-week+.builder-week::before{content:"";position:absolute;left:-1.5rem;top:0;bottom:0;width:1px;background:#ffffff1f}
+.builder-week+.builder-week::before{content:"";position:absolute;left:-.75rem;top:0;bottom:0;width:1px;background:#ffffff1f}
 .builder-week-title{font-size:1.15rem;font-weight:800;margin:.3rem 0 1rem}
 /* Room for a menu opened near the bottom, which the scroller would cut off. */
 .builder-weeks:has(.card,.set-type-menu-list){padding-bottom:400px}
