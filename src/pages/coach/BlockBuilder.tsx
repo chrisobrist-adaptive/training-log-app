@@ -77,6 +77,7 @@ import type {
 import ExerciseInventoryPicker from "../../components/ExerciseInventoryPicker";
 import PlannedMetricsTable from "../../components/PlannedMetricsTable";
 import WeeklyProgression, { type ProgressionWeek } from "../../components/WeeklyProgression";
+import LoadProgression from "../../components/LoadProgression";
 import { isInSlot, primarySlot, type SlotExercise } from "../../lib/weeklyProgression";
 import { joinWithNext, leaveSuperset, supersetRuns } from "../../lib/supersets";
 import { blockStartMonday } from "../../lib/blockCalendar";
@@ -406,9 +407,14 @@ export default function BlockBuilder() {
   const activeWeekDays = trainingDays.filter((d) => d.week_id === activeWeekId).sort((a, b) => a.order_index - b.order_index);
   const exercisesForDay = (dayId: string) => exercises.filter((ex) => ex.training_day_id === dayId).sort((a, b) => a.order_index - b.order_index);
 
-  // Weekly progressions are offered on each lift's primary slot while that
-  // lift's phase is Preparatory. Deload weeks are left alone.
-  const progressionLifts = PHASE_LIFTS.map((l) => l.lift).filter((lift) => block?.[`${lift}_phase`] === "Preparatory");
+  // Weekly progressions are offered on each lift's primary slot: sets × reps
+  // and load in a preparatory phase, load only in development and competition.
+  // Deload weeks are left alone.
+  const progressionLifts = PHASE_LIFTS.map((l) => l.lift).filter((lift) =>
+    ["Preparatory", "Development", "Competition"].includes(block?.[`${lift}_phase`] ?? ""),
+  );
+  const isPreparatory = (ex: Exercise) =>
+    PHASE_LIFTS.some(({ lift }) => lift === ex.exercise_inventory?.lift && block?.[`${lift}_phase`] === "Preparatory");
   const slotExercises: (SlotExercise & { week: Week })[] =
     progressionLifts.length === 0
       ? []
@@ -441,6 +447,10 @@ export default function BlockBuilder() {
       .map((s) => ({ weekNumber: s.week.week_number, exercise: s.ex, max: s.max }));
   };
   const applyProgression = async (patches: { exerciseId: string; weekNumber: number; patch: Partial<Exercise> }[]) => {
+    if (patches.length === 0) {
+      setProgressionExerciseId(null);
+      return;
+    }
     const { data: logged, error } = await supabase
       .from("logged_sets")
       .select("exercise_id")
@@ -458,7 +468,9 @@ export default function BlockBuilder() {
     patches.forEach(({ exerciseId, patch }) => updateExerciseField(exerciseId, patch));
     setAscendingExerciseIds((prev) => {
       const next = new Set(prev);
-      patches.forEach(({ exerciseId, patch }) => (patch.ascending_sets?.length ? next.add(exerciseId) : next.delete(exerciseId)));
+      patches
+        .filter(({ patch }) => "ascending_sets" in patch)
+        .forEach(({ exerciseId, patch }) => (patch.ascending_sets?.length ? next.add(exerciseId) : next.delete(exerciseId)));
       return next;
     });
     setProgressionExerciseId(null);
@@ -1423,14 +1435,19 @@ export default function BlockBuilder() {
                           </div>
                         </>
                       ) : null}
-                      {progressionExerciseId === ex.id && isPrimary(ex) && (
-                        <WeeklyProgression
-                          weeks={progressionWeeks(ex)}
-                          logs={rpeChartLogs}
-                          onApply={applyProgression}
-                          onClose={() => setProgressionExerciseId(null)}
-                        />
-                      )}
+                      {progressionExerciseId === ex.id &&
+                        isPrimary(ex) &&
+                        (() => {
+                          const Panel = isPreparatory(ex) ? WeeklyProgression : LoadProgression;
+                          return (
+                            <Panel
+                              weeks={progressionWeeks(ex)}
+                              logs={rpeChartLogs}
+                              onApply={applyProgression}
+                              onClose={() => setProgressionExerciseId(null)}
+                            />
+                          );
+                        })()}
                       {/* Shown to the athlete in a "Cues" card above this exercise in their log. */}
                       {cueOpenExerciseIds.has(ex.id) && (
                         <textarea

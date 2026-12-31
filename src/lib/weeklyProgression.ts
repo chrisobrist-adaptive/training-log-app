@@ -1,5 +1,5 @@
 import { chartCell, CHART_RPES, roundToPlate, suggestFromChart, type ChartLift, type ChartMode, type RpeChartLog } from "./rpeChart";
-import { prescribedReps } from "./exerciseDefaults";
+import { backdownReps, prescribedReps } from "./exerciseDefaults";
 import type { AscendingSetEntry, Exercise } from "./types";
 
 // Weekly progressions for preparatory phases, used by the program builder's
@@ -202,3 +202,55 @@ export function primarySlot(all: SlotExercise[], lift: string, logs: RpeChartLog
 }
 
 export const isInSlot = (s: SlotExercise, key: string | null) => key != null && slotKey(s) === key;
+
+// ---- Development and competition phases: sets and reps stay as written and
+// only the load moves, worked back from the load the coach wants to finish on ----
+
+export type LoadLane = "main" | "backoff";
+
+// One jump a week, counted back from the finishing week.
+export function loadsBackFrom(finish: number, jump: number, weeks: number): number[] {
+  return Array.from({ length: weeks }, (_, i) => Math.max(0, finish - jump * (weeks - 1 - i)));
+}
+
+// What a week prescribes for its top (or straight) sets, or its backoff sets.
+export function readLane(ex: Exercise, lane: LoadLane, max: number | null): { scheme: Scheme | null; kg: number | null; rpe: number | null } {
+  if (lane === "main") {
+    const w = readWeek(ex, max);
+    return { ...w, rpe: w.rpe != null ? Number(w.rpe) : null };
+  }
+  const reps = backdownReps(ex);
+  return {
+    scheme: ex.backdown_sets && reps ? { sets: ex.backdown_sets, reps } : null,
+    kg: toKg(ex.backdown_load_fixed, ex.backdown_load_pct, max),
+    rpe: ex.backdown_rpe != null ? Number(ex.backdown_rpe) : null,
+  };
+}
+
+// The load and RPE fields to save for one week; sets and reps are never
+// included. A week written in fixed kg stays in kg. Ascending sets all move by
+// the same kg as their top set. `pct` is the exact % the coach typed, if any.
+export function loadPatch(ex: Exercise, lane: LoadLane, kg: number, rpe: number | null, max: number, pct?: number | null): Partial<Exercise> {
+  const pctOf = (load: number) => Math.round((load / max) * 1000) / 10;
+  const typed = pct != null && roundToPlate((pct / 100) * max) === kg ? pct : null;
+  if (lane === "backoff") {
+    const fixed = ex.backdown_load_fixed != null;
+    return { backdown_load_fixed: fixed ? kg : null, backdown_load_pct: fixed ? null : (typed ?? pctOf(kg)), backdown_rpe: rpe };
+  }
+  if (!hasAscending(ex)) {
+    const fixed = ex.prescribed_load_fixed != null;
+    return { prescribed_load_fixed: fixed ? kg : null, prescribed_load_pct: fixed ? null : (typed ?? pctOf(kg)), prescribed_rpe: rpe };
+  }
+  const rows = ex.ascending_sets!;
+  const now = readWeek(ex, max);
+  return {
+    ascending_sets: rows.map((r, i) => {
+      const own = toKg(r.weight, r.pct, max);
+      const below = rows.length - 1 - i;
+      const load = Math.max(0, own != null && now.kg != null ? own + kg - now.kg : kg - below * 5);
+      const rowRpe =
+        rpe == null ? (r.rpe ?? null) : Math.min(10, Math.max(0, r.rpe != null && now.rpe != null ? Number(r.rpe) + rpe - Number(now.rpe) : rpe - below * 0.5));
+      return { ...r, weight: r.weight != null ? load : null, pct: r.weight != null ? null : load === kg ? (typed ?? pctOf(load)) : pctOf(load), rpe: rowRpe };
+    }),
+  };
+}
